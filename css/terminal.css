@@ -1,0 +1,183 @@
+/* AetherTech terminal: PLACEHOLDER amber CRT look.
+   Approximates the WA:MP4 CREW deck until its design files are available.
+   Swap the variables below when the real palette arrives. */
+
+@font-face {
+  font-family: "VT323";
+  src: url("../fonts/vt323-latin-400-normal.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root {
+  --bg: #0b0700;
+  --amber: #ffb000;
+  --amber-dim: #a66f00;
+  --amber-faint: #3a2600;
+  --red: #ff4a3d;
+  --green: #5dff6a;
+  --yellow: #ffe14d;
+  --glow: 0 0 2px currentColor, 0 0 8px rgba(255, 176, 0, 0.45);
+  --font: "VT323", ui-monospace, "Courier New", monospace;
+  --size: 22px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--amber);
+  font-family: var(--font);
+  font-size: var(--size);
+  line-height: 1.25;
+}
+
+body {
+  text-shadow: var(--glow);
+  padding-bottom: 4.5rem; /* room for the dock */
+}
+
+/* Scanlines and vignette, drawn with CSS only. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+  background:
+    repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0) 0 2px, rgba(0, 0, 0, 0.28) 2px 3px),
+    radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.55) 100%);
+}
+
+body.fx-flicker { animation: flicker 6s infinite; }
+@keyframes flicker {
+  0%, 96%, 100% { opacity: 1; }
+  97% { opacity: 0.82; }
+  98% { opacity: 1; }
+  99% { opacity: 0.9; }
+}
+
+/* Reduced effects: player setting or phone asks for less motion. */
+body.fx-off { text-shadow: none; animation: none; }
+body.fx-off::before { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  body.fx-flicker { animation: none; }
+  .cursor { animation: none !important; }
+}
+
+a { color: inherit; }
+h1, h2, h3 { font-weight: normal; margin: 0 0 0.5rem; letter-spacing: 0.05em; }
+h1 { font-size: 1.8rem; }
+h2 { font-size: 1.35rem; }
+
+.wrap { max-width: 720px; margin: 0 auto; padding: 1rem; }
+
+/* Status bar: always visible at the top. */
+.status {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 0.35rem 1rem;
+  background: var(--bg);
+  border-bottom: 1px solid var(--amber-dim);
+  font-size: 0.9rem;
+}
+
+.panel {
+  border: 1px solid var(--amber-dim);
+  padding: 0.75rem 1rem;
+  margin: 1rem 0;
+  box-shadow: inset 0 0 12px rgba(255, 176, 0, 0.08);
+}
+.panel > h2 {
+  margin: -0.75rem -1rem 0.75rem;
+  padding: 0.2rem 1rem;
+  background: var(--amber-faint);
+  border-bottom: 1px solid var(--amber-dim);
+  font-size: 1rem;
+}
+
+.muted { color: var(--amber-dim); }
+.alert   { color: var(--red); }
+.ok      { color: var(--green); }
+.warn    { color: var(--yellow); }
+.alert, .ok, .warn { text-shadow: 0 0 2px currentColor, 0 0 8px currentColor; }
+
+/* Form controls. Inputs use the device keyboard, per the brief. */
+label { display: block; margin: 0.6rem 0 0.2rem; }
+input, textarea, select, button {
+  font: inherit;
+  color: var(--amber);
+  background: transparent;
+  border: 1px solid var(--amber-dim);
+  padding: 0.35rem 0.5rem;
+  text-shadow: inherit;
+  border-radius: 0;
+}
+input, textarea { width: 100%; caret-color: var(--amber); }
+input:focus, textarea:focus, select:focus, button:focus-visible {
+  outline: 1px solid var(--amber);
+  box-shadow: 0 0 10px rgba(255, 176, 0, 0.35);
+}
+button { cursor: pointer; background: var(--amber-faint); }
+button:hover { background: var(--amber); color: var(--bg); text-shadow: none; }
+button.small { font-size: 0.85rem; padding: 0.1rem 0.4rem; }
+
+/* Lists and tables. */
+ul.plain { list-style: none; padding: 0; margin: 0; }
+ul.plain > li { padding: 0.4rem 0; border-bottom: 1px dashed var(--amber-faint); }
+table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+th, td { text-align: left; padding: 0.3rem 0.4rem; border-bottom: 1px dashed var(--amber-faint); vertical-align: top; }
+th { color: var(--amber-dim); font-weight: normal; }
+.tag { display: inline-block; border: 1px solid currentColor; padding: 0 0.3rem; margin: 0 0.2rem 0.2rem 0; font-size: 0.8rem; }
+
+/* Bottom dock: mobile first, function-key labels like the deck. */
+.dock {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.4rem;
+  background: var(--bg);
+  border-top: 1px solid var(--amber-dim);
+}
+.dock a, .dock button {
+  flex: 1 1 0;
+  max-width: 10rem;
+  text-align: center;
+  text-decoration: none;
+  border: 1px solid var(--amber-dim);
+  padding: 0.3rem 0.2rem;
+  font-size: 0.9rem;
+  background: transparent;
+}
+.dock a[aria-current="page"] { background: var(--amber); color: var(--bg); text-shadow: none; }
+.dock .key { display: block; font-size: 0.7rem; opacity: 0.75; }
+
+/* Boot screen. */
+.boot { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; }
+.boot pre { font: inherit; white-space: pre-wrap; margin: 0; }
+.logo { font-size: 2.6rem; letter-spacing: 0.2em; }
+.cursor { display: inline-block; width: 0.6em; height: 1em; background: var(--amber); vertical-align: -0.1em; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+.hidden { display: none !important; }
+
+/* In-world denial screen. */
+.denied { text-align: center; padding: 3rem 1rem; }
+.denied .big { font-size: 2.4rem; letter-spacing: 0.15em; }
+
+.placeholder-note {
+  position: fixed; right: 0.3rem; top: 2.2rem; z-index: 5;
+  font-size: 0.7rem; opacity: 0.5; text-shadow: none;
+}
+
+input[type="checkbox"] { width: auto; accent-color: var(--amber); transform: scale(1.3); }
+td:nth-child(2) { white-space: nowrap; }

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>AetherTech</title>
+<link rel="preload" href="fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/terminal.css">
+<script src="vendor/supabase-2.120.0.js" defer></script>
+<script src="js/config.js" defer></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<div class="placeholder-note">PLACEHOLDER STYLE</div>
+<main class="wrap boot">
+  <div class="logo">AETHERTECH</div>
+  <pre id="boot"></pre>
+
+  <form id="login" class="hidden" autocomplete="on">
+    <label for="handle">HANDLE</label>
+    <input id="handle" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    <label for="password">PASSCODE</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <p><button type="submit">JACK IN</button></p>
+    <p id="msg" role="status"></p>
+  </form>
+</main>
+
+<script>
+addEventListener("DOMContentLoaded", async () => {
+  AT.applyFx();
+  const boot = document.getElementById("boot");
+  const quick = sessionStorage.getItem("at-booted") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const lines = ["", "Establishing connection ...", "Handshake ........ OK", "Node AETHERTECH ... ONLINE", ""];
+  for (const line of lines) {
+    boot.textContent += line + "\n";
+    if (!quick) await new Promise((r) => setTimeout(r, 380));
+  }
+  sessionStorage.setItem("at-booted", "1");
+
+  if (!AT.configured) {
+    boot.innerHTML += '<span class="alert">NODE UNREACHABLE</span>\n<span class="muted">Setup: fill in js/config.js.</span>';
+    return;
+  }
+  if (await AT.whoami()) { location.href = "home.html"; return; }
+
+  const form = document.getElementById("login");
+  const msg = document.getElementById("msg");
+  form.classList.remove("hidden");
+  document.getElementById("handle").focus();
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    msg.className = "";
+    msg.textContent = "Authenticating ...";
+    try {
+      await AT.jackIn(form.handle.value, form.password.value);
+      msg.className = "ok";
+      msg.textContent = "ACCESS GRANTED";
+      location.href = "home.html";
+    } catch (err) {
+      console.warn(err);
+      msg.className = "alert";
+      msg.textContent = "ACCESS DENIED: unknown handle or passcode";
+    }
+  });
+});
+</script>
+</body>
+</html>

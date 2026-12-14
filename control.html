@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>AetherTech // Control</title>
+<link rel="preload" href="fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/terminal.css">
+<script src="vendor/supabase-2.120.0.js" defer></script>
+<script src="js/config.js" defer></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<div class="placeholder-note">PLACEHOLDER STYLE</div>
+<main class="wrap"><p class="muted">Establishing connection ...</p></main>
+
+<script>
+addEventListener("DOMContentLoaded", async () => {
+  const me = await AT.guard("control.html", ["xl", "admin"]);
+  if (!me) return;
+  const { sb, esc } = AT;
+  const main = document.querySelector("main");
+  const isXL = me.has("xl");
+  const ROLES = ["citizen", "security", "admin", "xl"];
+
+  main.innerHTML = `
+    <section class="panel">
+      <h2>// NODE CONTROL: ACCOUNTS AND ROLES</h2>
+      <p class="muted">${isXL ? "XL access: every role." : "Admin access: every role except XL."}</p>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>HANDLE</th>${ROLES.map((r) => `<th>${r.toUpperCase()}</th>`).join("")}</tr></thead>
+        <tbody id="users"></tbody>
+      </table></div>
+      <p id="msg" role="status"></p>
+    </section>`;
+
+  async function load() {
+    const [{ data: people }, { data: roles }] = await Promise.all([
+      sb.from("profiles").select("id, handle, game_id").order("handle"),
+      sb.from("user_roles").select("user_id, role, level"),
+    ]);
+    const get = (uid, r) => roles.find((x) => x.user_id === uid && x.role === r);
+    document.getElementById("users").innerHTML = people.map((p) => `
+      <tr>
+        <td>${esc(p.handle)}<br><span class="muted">${esc(p.game_id)}</span></td>
+        ${ROLES.map((r) => {
+          const held = get(p.id, r);
+          const locked = r === "xl" && !isXL;
+          let cell = `<input type="checkbox" style="width:auto" data-uid="${p.id}" data-role="${r}" ${held ? "checked" : ""} ${locked ? "disabled" : ""}>`;
+          if (r === "security" && held) {
+            cell += `<br><select data-uid="${p.id}" data-level>${[1, 2, 3].map((l) =>
+              `<option value="${l}" ${held.level === l ? "selected" : ""}>${AT.SEC_LEVELS[l]}</option>`).join("")}</select>`;
+          }
+          return `<td>${cell}</td>`;
+        }).join("")}
+      </tr>`).join("");
+
+    document.querySelectorAll("#users input[data-role]").forEach((box) => box.onchange = async () => {
+      const { uid, role } = box.dataset;
+      const res = box.checked
+        ? await sb.from("user_roles").insert({ user_id: uid, role, level: role === "security" ? 1 : null })
+        : await sb.from("user_roles").delete().eq("user_id", uid).eq("role", role);
+      report(res.error);
+    });
+    document.querySelectorAll("#users select[data-level]").forEach((sel) => sel.onchange = async () => {
+      const res = await sb.from("user_roles").update({ level: Number(sel.value) })
+        .eq("user_id", sel.dataset.uid).eq("role", "security");
+      report(res.error);
+    });
+  }
+
+  function report(error) {
+    const msg = document.getElementById("msg");
+    msg.className = error ? "alert" : "ok";
+    msg.textContent = error ? "ACCESS DENIED: " + error.message : "ROLE TABLE UPDATED";
+    load();
+  }
+
+  load();
+});
+</script>
+</body>
+</html>

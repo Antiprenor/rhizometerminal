@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>AetherTech</title>
+<link rel="preload" href="fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/terminal.css">
+<script src="vendor/supabase-2.120.0.js" defer></script>
+<script src="js/config.js" defer></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<div class="placeholder-note">PLACEHOLDER STYLE</div>
+<main class="wrap">
+  <p class="muted">Establishing connection ...</p>
+</main>
+
+<template id="tpl">
+  <section class="panel">
+    <h2>// IDENTITY</h2>
+    <h1 id="h"></h1>
+    <p>GAME ID <span id="gid"></span></p>
+    <div id="roles"></div>
+    <form id="bioform">
+      <label for="bio">PUBLIC NOTE</label>
+      <textarea id="bio" rows="2" maxlength="280"></textarea>
+      <p><button type="submit" class="small">SAVE</button> <span id="biomsg"></span></p>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>// NOTICE BOARD</h2>
+    <form id="post">
+      <label for="note">POST A NOTICE</label>
+      <textarea id="note" rows="2" maxlength="500" required></textarea>
+      <p><button type="submit" class="small">TRANSMIT</button></p>
+    </form>
+    <ul class="plain" id="notices"></ul>
+  </section>
+
+  <section class="panel">
+    <h2>// DIRECTORY</h2>
+    <table><thead><tr><th>HANDLE</th><th>GAME ID</th><th>NOTE</th></tr></thead><tbody id="dir"></tbody></table>
+  </section>
+
+  <section class="panel">
+    <h2>// DISPLAY</h2>
+    <label for="fx">SCREEN EFFECTS</label>
+    <select id="fx"><option value="full">FULL</option><option value="low">LOW</option><option value="off">OFF</option></select>
+  </section>
+</template>
+
+<script>
+addEventListener("DOMContentLoaded", async () => {
+  const me = await AT.guard("home.html");
+  if (!me) return;
+  const { sb, esc } = AT;
+  const main = document.querySelector("main");
+  main.replaceChildren(document.getElementById("tpl").content.cloneNode(true));
+
+  document.getElementById("h").textContent = me.profile.handle.toUpperCase();
+  document.getElementById("gid").textContent = me.profile.game_id;
+  document.getElementById("roles").innerHTML = AT.roleTags(me.roles);
+  const bio = document.getElementById("bio");
+  bio.value = me.profile.bio;
+
+  document.getElementById("bioform").onsubmit = async (e) => {
+    e.preventDefault();
+    const { error } = await sb.from("profiles").update({ bio: bio.value }).eq("id", me.uid);
+    const m = document.getElementById("biomsg");
+    m.className = error ? "alert" : "ok";
+    m.textContent = error ? "WRITE FAILED" : "SAVED";
+    loadDir();
+  };
+
+  const fx = document.getElementById("fx");
+  fx.value = localStorage.getItem("at-fx") || "full";
+  fx.onchange = () => { localStorage.setItem("at-fx", fx.value); AT.applyFx(); };
+
+  const canModerate = me.has("xl") || me.has("admin");
+  async function loadNotices() {
+    const { data, error } = await sb.from("notices")
+      .select("id, body, created_at, author_id, profiles(handle)")
+      .order("created_at", { ascending: false }).limit(30);
+    const ul = document.getElementById("notices");
+    if (error) { ul.innerHTML = '<li class="alert">NODE UNREACHABLE</li>'; return; }
+    ul.innerHTML = data.map((n) => `
+      <li>
+        <span class="muted">${esc(n.profiles?.handle)} @ ${new Date(n.created_at).toLocaleString()}</span><br>
+        ${esc(n.body)}
+        ${(n.author_id === me.uid || canModerate) ? `<button class="small" data-del="${n.id}">PURGE</button>` : ""}
+      </li>`).join("") || '<li class="muted">No notices.</li>';
+    ul.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => {
+      await sb.from("notices").delete().eq("id", b.dataset.del);
+      loadNotices();
+    });
+  }
+
+  document.getElementById("post").onsubmit = async (e) => {
+    e.preventDefault();
+    const note = document.getElementById("note");
+    const { error } = await sb.from("notices").insert({ body: note.value });
+    if (!error) note.value = "";
+    loadNotices();
+  };
+
+  async function loadDir() {
+    const { data } = await sb.from("profiles").select("handle, game_id, bio").order("handle");
+    document.getElementById("dir").innerHTML = (data || []).map((p) =>
+      `<tr><td>${esc(p.handle)}</td><td>${esc(p.game_id)}</td><td class="muted">${esc(p.bio)}</td></tr>`).join("");
+  }
+
+  loadNotices();
+  loadDir();
+});
+</script>
+</body>
+</html>
