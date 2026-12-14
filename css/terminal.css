@@ -1,6 +1,12 @@
-/* AetherTech terminal: PLACEHOLDER amber CRT look.
-   Approximates the WA:MP4 CREW deck until its design files are available.
-   Swap the variables below when the real palette arrives. */
+/* AetherTech terminal shell, v2.
+   Amber phosphor CRT, mobile first. The WA:MP4 CREW deck is the style reference;
+   values marked GUESS are stand-ins until its screenshots or files arrive.
+
+   Layout of this file:
+   1. Tokens (colours, sizes)       5. Status bar and page header
+   2. Base text                     6. Dock and SYS sheet
+   3. CRT effects + fx levels       7. Boot / jack-in
+   4. Panels, forms, tables         8. Skins (security, control)   */
 
 @font-face {
   font-family: "VT323";
@@ -8,176 +14,519 @@
   font-display: swap;
 }
 
+/* ---------- 1. Tokens ---------- */
 :root {
-  --bg: #0b0700;
+  --bg: #0a0600;
+  --bg-hi: #1a1000;                 /* centre of the tube */
   --amber: #ffb000;
+  --amber-rgb: 255, 176, 0;
   --amber-dim: #a66f00;
   --amber-faint: #3a2600;
+  --amber-ghost: rgba(255, 176, 0, 0.06);
   --red: #ff4a3d;
   --green: #5dff6a;
   --yellow: #ffe14d;
-  --glow: 0 0 2px currentColor, 0 0 8px rgba(255, 176, 0, 0.45);
+  --accent: var(--amber);           /* skins swap this */
+  --accent-rgb: var(--amber-rgb);
+  --glow: 0 0 1px currentColor, 0 0 6px rgba(var(--amber-rgb), 0.45);
   --font: "VT323", ui-monospace, "Courier New", monospace;
-  --size: 22px;
+  --size: 22px;                     /* legibility floor: never below ~18px on phones */
+  --bar-h: 2.1rem;
+  --dock-h: 3.6rem;
+  --safe-b: env(safe-area-inset-bottom, 0px);
 }
 
+/* ---------- 2. Base ---------- */
 * { box-sizing: border-box; }
-
+html {
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+}
 html, body {
   margin: 0;
   min-height: 100%;
-  background: var(--bg);
   color: var(--amber);
   font-family: var(--font);
   font-size: var(--size);
   line-height: 1.25;
 }
-
 body {
+  background: radial-gradient(ellipse 120% 90% at 50% 40%, var(--bg-hi) 0%, var(--bg) 70%) fixed;
   text-shadow: var(--glow);
-  padding-bottom: 4.5rem; /* room for the dock */
+  min-height: 100vh;
+  min-height: 100dvh;
 }
+body.has-chrome { padding-bottom: calc(var(--dock-h) + var(--safe-b) + 0.5rem); }
 
-/* Scanlines and vignette, drawn with CSS only. */
-body::before {
-  content: "";
+::selection { background: var(--amber); color: var(--bg); text-shadow: none; }
+a { color: inherit; text-underline-offset: 0.15em; text-decoration-color: var(--amber-dim); }
+a:hover { text-decoration-color: currentColor; }
+h1, h2, h3 { font-weight: normal; margin: 0 0 0.5rem; letter-spacing: 0.06em; }
+h1 { font-size: 1.9rem; line-height: 1.05; }
+h2 { font-size: 1.3rem; }
+p { margin: 0.5rem 0; }
+
+.wrap { max-width: 760px; margin: 0 auto; padding: 0.75rem 0.9rem 1rem; }
+.muted { color: var(--amber-dim); }
+.alert { color: var(--red); }
+.ok    { color: var(--green); }
+.warn  { color: var(--yellow); }
+.alert, .ok, .warn { text-shadow: 0 0 1px currentColor, 0 0 7px currentColor; }
+.hidden { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- 3. CRT effects ----------
+   Three levels, set per device in the SYS menu (localStorage "at-fx"):
+   full = scanlines, vignette, flicker, rolling band, rare glitch
+   low  = static scanlines and glow only (default when the phone asks for less motion)
+   off  = flat amber text, no glow, no overlays                                       */
+.crt-overlay {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 50;
+  z-index: 90;
   background:
-    repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0) 0 2px, rgba(0, 0, 0, 0.28) 2px 3px),
-    radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.55) 100%);
+    repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.32) 2px 3px),
+    radial-gradient(ellipse 100% 100% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.7) 100%);
 }
+/* Slow bright band rolling down the tube. */
+.crt-overlay::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0;
+  height: 18vh;
+  top: -20vh;
+  background: linear-gradient(to bottom, transparent, rgba(var(--accent-rgb), 0.05), transparent);
+}
+body.fx-full .crt-overlay::after { animation: roll 9s linear infinite; }
+@keyframes roll { to { transform: translateY(140vh); } }
 
-body.fx-flicker { animation: flicker 6s infinite; }
+body.fx-full { animation: flicker 7s infinite; }
 @keyframes flicker {
-  0%, 96%, 100% { opacity: 1; }
-  97% { opacity: 0.82; }
-  98% { opacity: 1; }
-  99% { opacity: 0.9; }
+  0%, 94%, 100% { opacity: 1; }
+  95% { opacity: 0.86; }
+  96% { opacity: 1; }
+  97.5% { opacity: 0.93; }
 }
 
-/* Reduced effects: player setting or phone asks for less motion. */
-body.fx-off { text-shadow: none; animation: none; }
-body.fx-off::before { display: none; }
+/* Rare horizontal tear with colour fringing, triggered from app.js (fx full only). */
+body.glitch main, body.glitch .status {
+  animation: tear 0.28s steps(3) 1;
+}
+@keyframes tear {
+  0%   { transform: translateX(0); text-shadow: -2px 0 var(--red), 2px 0 var(--green); clip-path: inset(0 0 0 0); }
+  33%  { transform: translateX(-6px); clip-path: inset(18% 0 52% 0); }
+  66%  { transform: translateX(4px); text-shadow: 2px 0 var(--red), -2px 0 var(--green); clip-path: inset(60% 0 8% 0); }
+  100% { transform: translateX(0); clip-path: inset(0 0 0 0); }
+}
+
+/* CRT power-on when you first jack in, power-off when you disconnect. */
+body.power-on main, body.power-on .status { animation: power-on 0.55s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes power-on {
+  0%   { transform: scale(1, 0.004); filter: brightness(4); opacity: 0.6; }
+  45%  { transform: scale(1, 0.004); filter: brightness(4); }
+  100% { transform: scale(1, 1); filter: brightness(1); opacity: 1; }
+}
+body.power-off { animation: power-off 0.45s ease-in forwards; }
+@keyframes power-off {
+  0%   { transform: scale(1, 1); filter: brightness(1); }
+  60%  { transform: scale(1, 0.004); filter: brightness(3); }
+  100% { transform: scale(0, 0.004); filter: brightness(5); opacity: 0; }
+}
+
+body.fx-low { --glow: 0 0 1px currentColor, 0 0 4px rgba(var(--amber-rgb), 0.3); }
+body.fx-off { --glow: none; }
+body.fx-off .crt-overlay { display: none; }
+body.fx-off .alert, body.fx-off .ok, body.fx-off .warn { text-shadow: none; }
+body:not(.fx-full) .cursor { animation: none; }
 @media (prefers-reduced-motion: reduce) {
-  body.fx-flicker { animation: none; }
-  .cursor { animation: none !important; }
+  body, body.fx-full { animation: none; }
+  .crt-overlay::after { animation: none !important; }
+  body.power-on main, body.power-on .status, body.glitch main, body.glitch .status { animation: none; }
 }
 
-a { color: inherit; }
-h1, h2, h3 { font-weight: normal; margin: 0 0 0.5rem; letter-spacing: 0.05em; }
-h1 { font-size: 1.8rem; }
-h2 { font-size: 1.35rem; }
-
-.wrap { max-width: 720px; margin: 0 auto; padding: 1rem; }
-
-/* Status bar: always visible at the top. */
-.status {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  display: flex;
-  gap: 1rem;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  padding: 0.35rem 1rem;
-  background: var(--bg);
-  border-bottom: 1px solid var(--amber-dim);
-  font-size: 0.9rem;
-}
-
+/* ---------- 4. Panels, forms, tables ---------- */
+/* A panel is a window: title bar on top, bright corner brackets. */
 .panel {
-  border: 1px solid var(--amber-dim);
-  padding: 0.75rem 1rem;
-  margin: 1rem 0;
-  box-shadow: inset 0 0 12px rgba(255, 176, 0, 0.08);
+  position: relative;
+  border: 1px solid var(--amber-faint);
+  background: linear-gradient(var(--amber-ghost), transparent 40%);
+  padding: 0.7rem 0.9rem 0.8rem;
+  margin: 0.9rem 0;
 }
+.panel::before, .panel::after {
+  content: "";
+  position: absolute;
+  width: 12px; height: 12px;
+  border: 2px solid var(--accent);
+  pointer-events: none;
+  filter: drop-shadow(0 0 3px rgba(var(--accent-rgb), 0.6));
+}
+.panel::before { top: -2px; left: -2px; border-right: 0; border-bottom: 0; }
+.panel::after  { bottom: -2px; right: -2px; border-left: 0; border-top: 0; }
 .panel > h2 {
-  margin: -0.75rem -1rem 0.75rem;
-  padding: 0.2rem 1rem;
-  background: var(--amber-faint);
-  border-bottom: 1px solid var(--amber-dim);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: -0.7rem -0.9rem 0.7rem;
+  padding: 0.15rem 0.9rem;
   font-size: 1rem;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.16), rgba(var(--accent-rgb), 0.04));
+  border-bottom: 1px solid rgba(var(--accent-rgb), 0.35);
 }
+/* Little "window controls" at the right end of each title bar. */
+.panel > h2::after {
+  content: "";
+  margin-left: auto;
+  width: 2.2rem; height: 0.45rem;
+  background: repeating-linear-gradient(90deg, rgba(var(--accent-rgb), 0.55) 0 0.45rem, transparent 0.45rem 0.85rem);
+}
+.panel.flush { padding: 0; }
+.panel.flush > h2 { margin: 0; }
 
-.muted { color: var(--amber-dim); }
-.alert   { color: var(--red); }
-.ok      { color: var(--green); }
-.warn    { color: var(--yellow); }
-.alert, .ok, .warn { text-shadow: 0 0 2px currentColor, 0 0 8px currentColor; }
-
-/* Form controls. Inputs use the device keyboard, per the brief. */
-label { display: block; margin: 0.6rem 0 0.2rem; }
+label { display: block; margin: 0.65rem 0 0.2rem; color: var(--amber-dim); letter-spacing: 0.06em; }
 input, textarea, select, button {
   font: inherit;
   color: var(--amber);
-  background: transparent;
-  border: 1px solid var(--amber-dim);
-  padding: 0.35rem 0.5rem;
   text-shadow: inherit;
   border-radius: 0;
 }
-input, textarea { width: 100%; caret-color: var(--amber); }
-input:focus, textarea:focus, select:focus, button:focus-visible {
-  outline: 1px solid var(--amber);
-  box-shadow: 0 0 10px rgba(255, 176, 0, 0.35);
+input, textarea, select {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--amber-faint);
+  border-bottom-color: var(--amber-dim);
+  padding: 0.35rem 0.55rem;
+  caret-color: var(--amber);
 }
-button { cursor: pointer; background: var(--amber-faint); }
-button:hover { background: var(--amber); color: var(--bg); text-shadow: none; }
-button.small { font-size: 0.85rem; padding: 0.1rem 0.4rem; }
+select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--amber) 50%), linear-gradient(-45deg, transparent 50%, var(--amber) 50%);
+  background-position: calc(100% - 14px) 55%, calc(100% - 9px) 55%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 1.6rem; }
+select option { background: var(--bg); color: var(--amber); }
+input::placeholder, textarea::placeholder { color: var(--amber-dim); opacity: 0.6; }
+input:focus, textarea:focus, select:focus {
+  outline: none;
+  border-color: var(--amber);
+  box-shadow: 0 0 0 1px rgba(var(--amber-rgb), 0.4), 0 0 14px rgba(var(--amber-rgb), 0.18);
+}
+input:-webkit-autofill { -webkit-text-fill-color: var(--amber); -webkit-box-shadow: 0 0 0 40px var(--bg) inset; }
 
-/* Lists and tables. */
+/* Buttons read as bracketed commands: [ JACK IN ] */
+button, .btn {
+  display: inline-block;
+  cursor: pointer;
+  text-decoration: none;
+  letter-spacing: 0.08em;
+  padding: 0.3rem 0.9rem;
+  border: 1px solid var(--amber);
+  background: rgba(var(--amber-rgb), 0.1);
+  box-shadow: inset 0 0 10px rgba(var(--amber-rgb), 0.12);
+  -webkit-tap-highlight-color: transparent;
+}
+button::before, .btn::before { content: "[ "; opacity: 0.7; }
+button::after,  .btn::after  { content: " ]"; opacity: 0.7; }
+button:hover, button:focus-visible, .btn:hover {
+  background: var(--amber);
+  color: var(--bg);
+  text-shadow: none;
+  box-shadow: 0 0 16px rgba(var(--amber-rgb), 0.55);
+  outline: none;
+}
+button:active { transform: translateY(1px); }
+button:disabled { opacity: 0.4; cursor: default; }
+button.small { font-size: 0.85rem; padding: 0.05rem 0.45rem; }
+button.wide { width: 100%; padding: 0.5rem; font-size: 1.1rem; }
+button.danger { border-color: var(--red); color: var(--red); background: rgba(255, 74, 61, 0.08); }
+button.danger:hover { background: var(--red); color: var(--bg); }
+
+input[type="checkbox"] {
+  appearance: none;
+  width: 1.1rem; height: 1.1rem;
+  padding: 0;
+  border: 1px solid var(--amber);
+  background: transparent;
+  display: inline-grid;
+  place-content: center;
+  vertical-align: -0.15em;
+  cursor: pointer;
+}
+input[type="checkbox"]::before { content: ""; width: 0.6rem; height: 0.6rem; background: var(--amber); box-shadow: 0 0 6px var(--amber); transform: scale(0); }
+input[type="checkbox"]:checked::before { transform: scale(1); }
+input[type="checkbox"]:disabled { opacity: 0.35; cursor: default; }
+
 ul.plain { list-style: none; padding: 0; margin: 0; }
-ul.plain > li { padding: 0.4rem 0; border-bottom: 1px dashed var(--amber-faint); }
+ul.plain > li { padding: 0.5rem 0; border-bottom: 1px dashed var(--amber-faint); }
+ul.plain > li:last-child { border-bottom: 0; }
+
 table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 th, td { text-align: left; padding: 0.3rem 0.4rem; border-bottom: 1px dashed var(--amber-faint); vertical-align: top; }
-th { color: var(--amber-dim); font-weight: normal; }
-.tag { display: inline-block; border: 1px solid currentColor; padding: 0 0.3rem; margin: 0 0.2rem 0.2rem 0; font-size: 0.8rem; }
+td b, td strong { font-weight: normal; color: var(--accent); }
+th { color: var(--amber-dim); font-weight: normal; letter-spacing: 0.08em; border-bottom: 1px solid var(--amber-dim); }
+tbody tr:hover td { background: var(--amber-ghost); }
+.scroll-x { overflow-x: auto; }
 
-/* Bottom dock: mobile first, function-key labels like the deck. */
-.dock {
-  position: fixed;
-  left: 0; right: 0; bottom: 0;
-  z-index: 20;
-  display: flex;
-  justify-content: center;
-  gap: 0.25rem;
-  padding: 0.4rem;
-  background: var(--bg);
-  border-top: 1px solid var(--amber-dim);
+.tag {
+  display: inline-block;
+  border: 1px solid currentColor;
+  padding: 0 0.35rem;
+  margin: 0 0.25rem 0.25rem 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
 }
-.dock a, .dock button {
-  flex: 1 1 0;
-  max-width: 10rem;
-  text-align: center;
-  text-decoration: none;
-  border: 1px solid var(--amber-dim);
-  padding: 0.3rem 0.2rem;
-  font-size: 0.9rem;
-  background: transparent;
-}
-.dock a[aria-current="page"] { background: var(--amber); color: var(--bg); text-shadow: none; }
-.dock .key { display: block; font-size: 0.7rem; opacity: 0.75; }
 
-/* Boot screen. */
-.boot { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; }
-.boot pre { font: inherit; white-space: pre-wrap; margin: 0; }
-.logo { font-size: 2.6rem; letter-spacing: 0.2em; }
-.cursor { display: inline-block; width: 0.6em; height: 1em; background: var(--amber); vertical-align: -0.1em; animation: blink 1s steps(1) infinite; }
+/* Key / value lines, e.g. GAME ID ...... AT-0042 */
+.kv { display: flex; gap: 0.4rem; align-items: baseline; }
+.kv > :first-child { color: var(--amber-dim); }
+.kv .dots { flex: 1; border-bottom: 2px dotted var(--amber-faint); transform: translateY(-0.25em); }
+
+.cursor {
+  display: inline-block;
+  width: 0.55em; height: 0.95em;
+  background: var(--amber);
+  box-shadow: 0 0 8px var(--amber);
+  vertical-align: -0.1em;
+  margin-left: 0.1em;
+  animation: blink 1.05s steps(1) infinite;
+}
 @keyframes blink { 50% { opacity: 0; } }
-
-.hidden { display: none !important; }
 
 /* In-world denial screen. */
 .denied { text-align: center; padding: 3rem 1rem; }
-.denied .big { font-size: 2.4rem; letter-spacing: 0.15em; }
+.denied .big { font-size: 2.6rem; letter-spacing: 0.18em; border-top: 2px solid var(--red); border-bottom: 2px solid var(--red); padding: 0.3rem 0; margin-bottom: 1rem; }
 
-.placeholder-note {
-  position: fixed; left: 0.3rem; bottom: 3.9rem; z-index: 5;
-  font-size: 0.7rem; opacity: 0.5; text-shadow: none;
+/* Loading line shown before a page has its data. */
+.loading::after { content: " ..."; }
+
+/* ---------- 5. Status bar and page header ---------- */
+.status {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  height: calc(var(--bar-h) + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 0.75rem 0;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  background: linear-gradient(var(--bg), rgba(10, 6, 0, 0.92));
+  border-bottom: 1px solid rgba(var(--accent-rgb), 0.45);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+}
+.status .node { color: var(--accent); letter-spacing: 0.1em; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.status .node b { font-weight: normal; }
+.status .spacer { flex: 1; }
+.status .item { display: inline-flex; align-items: center; gap: 0.3rem; }
+.status .lbl { color: var(--amber-dim); font-size: 0.8rem; }
+
+/* Signal: four bars, lit by data-bars="0..4". */
+.signal { display: inline-flex; align-items: flex-end; gap: 2px; height: 0.9rem; }
+.signal i { width: 3px; background: var(--amber-faint); box-shadow: none; }
+.signal i:nth-child(1) { height: 25%; } .signal i:nth-child(2) { height: 50%; }
+.signal i:nth-child(3) { height: 75%; } .signal i:nth-child(4) { height: 100%; }
+.signal[data-bars="1"] i:nth-child(-n+1), .signal[data-bars="2"] i:nth-child(-n+2),
+.signal[data-bars="3"] i:nth-child(-n+3), .signal[data-bars="4"] i:nth-child(-n+4) {
+  background: var(--amber); box-shadow: 0 0 4px var(--amber);
+}
+.signal[data-bars="0"] + .nocarrier { display: inline; }
+.nocarrier { display: none; color: var(--red); }
+
+.pings[data-count]:not([data-count="0"]) { color: var(--yellow); text-shadow: 0 0 6px var(--yellow); }
+.pings[data-count]:not([data-count="0"]) .val { animation: blink 1.2s steps(1) 4; }
+
+/* Hide the wordier parts on narrow phones. */
+@media (max-width: 420px) {
+  .status { gap: 0.55rem; padding: 0 0.5rem; font-size: 0.9rem; }
+  .status .clock, .status .lbl.opt { display: none; }
 }
 
-input[type="checkbox"] { width: auto; accent-color: var(--amber); transform: scale(1.3); }
-td:nth-child(2) { white-space: nowrap; }
+.pagehead {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin: 0 auto;
+  font-size: 0.95rem;
+  color: var(--amber-dim);
+  letter-spacing: 0.05em;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.pagehead.wrap { padding-top: 0.5rem; padding-bottom: 0; }
+.pagehead + main.wrap { padding-top: 0.1rem; }
+.pagehead .path { color: var(--amber); }
+.pagehead .rule { flex: 1; border-bottom: 1px solid var(--amber-faint); transform: translateY(-0.3em); }
+
+/* ---------- 6. Dock and SYS sheet ---------- */
+.dock {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 40;
+  display: flex;
+  gap: 0.3rem;
+  justify-content: center;
+  padding: 0.35rem 0.4rem calc(0.35rem + var(--safe-b));
+  background: linear-gradient(rgba(10, 6, 0, 0.9), var(--bg));
+  border-top: 1px solid rgba(var(--accent-rgb), 0.45);
+  box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.7);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.dock::-webkit-scrollbar { display: none; }
+/* Each dock entry is a keycap: function key on top, label below. */
+.dock .cap {
+  position: relative;
+  flex: 1 0 4.2rem;
+  max-width: 9rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(var(--dock-h) - 0.7rem);
+  padding: 0.15rem 0.25rem;
+  text-decoration: none;
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  border: 1px solid var(--amber-faint);
+  border-bottom: 3px solid var(--amber-dim);
+  background: linear-gradient(rgba(var(--amber-rgb), 0.08), rgba(var(--amber-rgb), 0.02));
+  box-shadow: none;
+}
+.dock .cap::before, .dock .cap::after { content: none; }
+.dock .cap .key { font-size: 0.72rem; color: var(--amber-dim); line-height: 1; }
+.dock .cap:hover { background: rgba(var(--amber-rgb), 0.18); color: var(--amber); text-shadow: var(--glow); box-shadow: none; }
+.dock .cap:active { transform: translateY(2px); border-bottom-width: 1px; }
+.dock .cap[aria-current="page"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+  text-shadow: none;
+  box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.55);
+}
+.dock .cap[aria-current="page"] .key { color: var(--bg); opacity: 0.7; }
+.dock .badge {
+  position: absolute;
+  top: -0.35rem; right: 0.2rem;
+  min-width: 1.1rem;
+  padding: 0 0.2rem;
+  font-size: 0.75rem;
+  line-height: 1.1rem;
+  text-align: center;
+  color: var(--bg);
+  background: var(--yellow);
+  box-shadow: 0 0 8px var(--yellow);
+  text-shadow: none;
+}
+
+.sheet-backdrop {
+  position: fixed; inset: 0; z-index: 60;
+  background: rgba(0, 0, 0, 0.65);
+}
+.sheet {
+  position: fixed;
+  left: 50%; bottom: calc(var(--dock-h) + var(--safe-b) + 0.4rem);
+  transform: translateX(-50%);
+  z-index: 61;
+  width: min(30rem, calc(100% - 1rem));
+  margin: 0;
+  background: var(--bg);
+  box-shadow: 0 0 30px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(var(--accent-rgb), 0.35);
+}
+.fx-pick { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.fx-pick button { flex: 1; padding-inline: 0.3rem; }
+.fx-pick button[aria-pressed="true"] { background: var(--amber); color: var(--bg); text-shadow: none; }
+
+/* ---------- 7. Boot / jack-in ---------- */
+.boot {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-top: 2rem;
+  padding-bottom: 2rem;
+}
+.boot pre { font: inherit; white-space: pre-wrap; margin: 0; min-height: 7.5em; font-size: 0.95rem; }
+.boot .skip { position: fixed; right: 0.8rem; bottom: 0.8rem; font-size: 0.85rem; color: var(--amber-dim); }
+
+.logo {
+  position: relative;
+  font-size: clamp(2.3rem, 13vw, 4.4rem);
+  line-height: 0.9;
+  letter-spacing: 0.14em;
+  margin: 0 0 0.2rem;
+  text-shadow: 0 0 2px currentColor, 0 0 14px rgba(var(--amber-rgb), 0.7), 0 0 40px rgba(var(--amber-rgb), 0.25);
+}
+body.fx-full .logo { animation: logo-jitter 5s infinite; }
+@keyframes logo-jitter {
+  0%, 92%, 100% { transform: none; }
+  93% { transform: translateX(2px) skewX(-6deg); text-shadow: -3px 0 var(--red), 3px 0 var(--green); }
+  94% { transform: translateX(-2px); }
+}
+body.fx-off .logo { text-shadow: none; }
+.tagline { color: var(--amber-dim); letter-spacing: 0.3em; font-size: 0.9rem; margin-bottom: 1.2rem; }
+.tagline::before { content: ""; display: block; height: 2px; width: 100%; margin-bottom: 0.4rem;
+  background: linear-gradient(90deg, var(--amber), transparent); box-shadow: 0 0 8px var(--amber); }
+
+/* Block progress bar: ▮▮▮▮▯▯▯ */
+.meter { display: flex; gap: 3px; height: 0.8rem; margin: 0.4rem 0 0.8rem; }
+.meter i { flex: 1; background: var(--amber-faint); }
+.meter i.on { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+
+.granted {
+  text-align: center;
+  font-size: clamp(2rem, 10vw, 3.4rem);
+  letter-spacing: 0.15em;
+  padding: 0.3rem 0;
+  border-top: 2px solid var(--green);
+  border-bottom: 2px solid var(--green);
+  margin: 1rem 0;
+}
+
+/* Landing pages without the dock (register, reset) */
+.slim { max-width: 32rem; }
+
+/* ---------- 8. Skins ----------
+   Each terminal can swap the accent so it reads as another system.
+   GUESS: Security is red chrome with a hazard stripe; Control (XL / Admin) is yellow.  */
+body.skin-security {
+  --accent: var(--red);
+  --accent-rgb: 255, 74, 61;
+  --bg-hi: #1a0604;
+}
+body.skin-security .status::after {
+  content: "";
+  position: absolute; left: 0; right: 0; bottom: -5px; height: 4px;
+  background: repeating-linear-gradient(-45deg, var(--red) 0 8px, transparent 8px 16px);
+  opacity: 0.7;
+}
+body.skin-security .panel { border-color: rgba(255, 74, 61, 0.25); }
+body.skin-security .watermark {
+  position: fixed; inset: 0; z-index: 1;
+  display: grid; place-items: center;
+  font-size: 18vw; letter-spacing: 0.1em;
+  color: rgba(255, 74, 61, 0.035);
+  text-shadow: none;
+  transform: rotate(-18deg);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.banner {
+  display: flex; justify-content: space-between; gap: 0.5rem;
+  white-space: nowrap; overflow: hidden;
+  margin: 0.6rem 0;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.9rem;
+  letter-spacing: 0.12em;
+  color: var(--bg);
+  background: var(--accent);
+  text-shadow: none;
+  box-shadow: 0 0 16px rgba(var(--accent-rgb), 0.45);
+}
+body.fx-off .banner { box-shadow: none; }
+
+body.skin-control {
+  --accent: var(--yellow);
+  --accent-rgb: 255, 225, 77;
+}
+@media (max-width: 420px) { .banner span + span { display: none; } }

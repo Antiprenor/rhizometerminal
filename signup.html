@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0600">
 <meta name="robots" content="noindex">
 <title>AetherTech // Register</title>
 <link rel="preload" href="fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -12,10 +13,9 @@
 <script src="js/app.js" defer></script>
 </head>
 <body>
-<div class="placeholder-note">PLACEHOLDER STYLE</div>
-<main class="wrap">
+<main class="wrap slim boot">
   <div class="logo">AETHERTECH</div>
-  <p>NEW CITIZEN REGISTRATION</p>
+  <div class="tagline">CITIZEN NETWORK</div>
 
   <form id="reg" class="panel">
     <h2>// REGISTER</h2>
@@ -33,14 +33,14 @@
 
     <p class="warn">WARNING: messages on this net are not private. Other players can hack them.
       Use a throwaway passcode, never one you use anywhere else.</p>
-    <label style="display:flex;gap:.5rem;align-items:center">
+    <label style="display:flex;gap:.6rem;align-items:center;color:var(--amber)">
       <input type="checkbox" id="agree" required> I UNDERSTAND
     </label>
 
-    <p><button type="submit">REGISTER</button></p>
+    <p><button type="submit" class="wide">REGISTER</button></p>
     <p id="msg" role="status"></p>
   </form>
-  <p><a href="index.html">BACK TO JACK IN</a></p>
+  <p class="muted"><a href="index.html">&lt; BACK TO JACK IN</a></p>
 </main>
 
 <script>
