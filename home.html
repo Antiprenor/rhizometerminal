@@ -19,6 +19,11 @@
 
 <template id="tpl">
   <section class="panel">
+    <h2>// NEWSFEED</h2>
+    <div class="rotator" id="rotator" aria-live="polite"><p class="muted loading">Tuning in</p></div>
+  </section>
+
+  <section class="panel">
     <h2>// IDENTITY</h2>
     <h1 id="h"></h1>
     <p class="kv"><span>GAME ID</span><span class="dots"></span><span id="gid"></span></p>
@@ -42,7 +47,7 @@
 
   <section class="panel">
     <h2>// DIRECTORY</h2>
-    <div class="scroll-x"><table><thead><tr><th>HANDLE</th><th>GAME ID</th><th>NOTE</th></tr></thead><tbody id="dir"></tbody></table></div>
+    <div class="scroll-x"><table><thead><tr><th>HANDLE</th><th>GAME ID</th><th>NOTE</th><th></th></tr></thead><tbody id="dir"></tbody></table></div>
   </section>
 </template>
 
@@ -99,9 +104,46 @@ addEventListener("DOMContentLoaded", async () => {
   async function loadDir() {
     const { data } = await sb.from("profiles").select("handle, game_id, bio").order("handle");
     document.getElementById("dir").innerHTML = (data || []).map((p) =>
-      `<tr><td>${esc(p.handle)}</td><td>${esc(p.game_id)}</td><td class="muted">${esc(p.bio)}</td></tr>`).join("");
+      `<tr><td>${esc(p.handle)}</td><td>${esc(p.game_id)}</td><td class="muted">${esc(p.bio)}</td>
+      <td style="white-space:nowrap">${p.handle === me.profile.handle ? "" :
+        `<a href="msg.html?with=${encodeURIComponent(p.handle)}">MSG</a> <a href="wallet.html?to=${encodeURIComponent(p.handle)}">PAY</a>`}</td></tr>`).join("");
   }
 
+  // News rotator: newest published items, one at a time. ROTATE_MS is how long each stays up.
+  const ROTATE_MS = 8000;
+  async function loadNews() {
+    const box = document.getElementById("rotator");
+    const { data, error } = await sb.from("news").select("id, headline, teaser, created_at")
+      .eq("published", true).order("created_at", { ascending: false }).limit(6);
+    if (error || !data?.length) {
+      box.innerHTML = `<p class="muted">${error ? "NEWSFEED UNREACHABLE" : "No news on the wire."}</p>`;
+      return;
+    }
+    let i = 0, timer = null, paused = false;
+    function show(n, swap) {
+      i = (n + data.length) % data.length;
+      const s = data[i];
+      box.innerHTML = `
+        <a class="story ${swap ? "swap" : ""}" href="news.html?id=${s.id}">
+          <span class="kicker">&#9632; ${AT.ago(s.created_at).toUpperCase()} // ${i + 1}/${data.length}</span>
+          <h3>${esc(s.headline)}</h3>
+          <p>${esc(s.teaser)}</p>
+        </a>
+        <div class="ticks">${data.map((_, k) => `<button type="button" aria-label="Story ${k + 1}" aria-current="${k === i}" data-k="${k}"></button>`).join("")}
+          <a class="more" href="news.html">ALL NEWS &gt;</a></div>`;
+      box.querySelectorAll("[data-k]").forEach((b) => b.onclick = () => { show(Number(b.dataset.k), true); restart(); });
+    }
+    function restart() {
+      clearInterval(timer);
+      timer = setInterval(() => { if (!paused && !document.hidden) show(i + 1, true); }, ROTATE_MS);
+    }
+    box.onmouseenter = () => { paused = true; };
+    box.onmouseleave = () => { paused = false; };
+    show(0, false);
+    if (data.length > 1) restart();
+  }
+
+  loadNews();
   loadNotices();
   loadDir();
 });

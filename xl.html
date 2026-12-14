@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0600">
+<meta name="robots" content="noindex">
+<title>AetherTech // XL</title>
+<link rel="preload" href="fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/terminal.css">
+<script src="vendor/supabase-2.120.0.js" defer></script>
+<script src="js/config.js" defer></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<main class="wrap"><p class="muted loading">Establishing connection</p></main>
+
+<script>
+addEventListener("DOMContentLoaded", async () => {
+  // Roles and emails live on CONTROL (F6). This page is XL-only: broadcasts, credits, oversight.
+  const me = await AT.guard("xl.html", ["xl"]);
+  if (!me) return;
+  const { sb, esc, cr, CURRENCY } = AT;
+  const main = document.querySelector("main");
+
+  main.innerHTML = `
+    <div class="banner"><span>&#9670; XL OVERRIDE</span><span>ALL CHANNELS OPEN</span></div>
+
+    <section class="panel">
+      <h2>// BROADCAST</h2>
+      <form id="bc">
+        <label for="bcbody">MESSAGE (arrives as NODE BROADCAST)</label>
+        <textarea id="bcbody" rows="3" maxlength="2000" required></textarea>
+        <label for="bcrole">TO</label>
+        <select id="bcrole">
+          <option value="">EVERYONE</option>
+          <option value="citizen">CITIZEN</option>
+          <option value="security">SECURITY</option>
+          <option value="publisher">PUBLISHER</option>
+          <option value="admin">ADMIN</option>
+          <option value="xl">XL</option>
+        </select>
+        <p><button type="submit">TRANSMIT</button></p>
+        <p id="bcmsg" role="status"></p>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>// CREDITS</h2>
+      <div class="row2">
+        <div><label for="amt">AMOUNT</label><input id="amt" type="number" inputmode="numeric" min="1" step="1" value="100"></div>
+        <div><label for="memo">MEMO</label><input id="memo" maxlength="140" placeholder="shown to the player"></div>
+      </div>
+      <p id="crmsg" role="status"></p>
+      <div class="scroll-x"><table>
+        <thead><tr><th>HANDLE</th><th style="text-align:right">${CURRENCY}</th><th></th></tr></thead>
+        <tbody id="wallets"></tbody>
+      </table></div>
+    </section>
+
+    <section class="panel">
+      <h2>// LEDGER: LAST 50</h2>
+      <div class="scroll-x"><table>
+        <thead><tr><th>WHEN</th><th>FROM</th><th>TO</th><th>MEMO</th><th style="text-align:right">${CURRENCY}</th></tr></thead>
+        <tbody id="ledger"></tbody>
+      </table></div>
+    </section>
+
+    <section class="panel">
+      <h2>// INTERCEPT: LAST 50 MESSAGES</h2>
+      <p class="muted">Every private channel on the node. Players never see this view.</p>
+      <ul class="plain" id="intercept"></ul>
+    </section>`;
+
+  const { data: people } = await sb.from("profiles").select("id, handle, game_id").order("handle");
+  const byId = Object.fromEntries((people || []).map((p) => [p.id, p]));
+  const name = (uid, fallback = "NODE") => uid ? esc(byId[uid]?.handle || "unknown") : fallback;
+  const say = (id, error, ok) => {
+    const el = document.getElementById(id);
+    el.className = error ? "alert" : "ok";
+    el.textContent = error ? AT.dbError(error) : ok;
+  };
+
+  document.getElementById("bc").onsubmit = async (e) => {
+    e.preventDefault();
+    const body = document.getElementById("bcbody");
+    const role = document.getElementById("bcrole").value || null;
+    const { data: n, error } = await sb.rpc("broadcast", { p_body: body.value.trim(), p_role: role });
+    say("bcmsg", error, `BROADCAST DELIVERED TO ${n} INBOX${n === 1 ? "" : "ES"}.`);
+    if (!error) { body.value = ""; loadIntercept(); }
+  };
+
+  async function loadWallets() {
+    const { data, error } = await sb.from("wallets").select("user_id, balance");
+    const tb = document.getElementById("wallets");
+    if (error) { tb.innerHTML = `<tr><td colspan="3" class="alert">${esc(AT.dbError(error))}</td></tr>`; return; }
+    const bal = Object.fromEntries(data.map((w) => [w.user_id, w.balance]));
+    tb.innerHTML = people.map((p) => `
+      <tr><td>${esc(p.handle)} <span class="muted">${esc(p.game_id)}</span></td>
+        <td style="text-align:right">${cr(bal[p.id])}</td>
+        <td style="white-space:nowrap;text-align:right">
+          <button class="small" data-uid="${p.id}" data-sign="1">MINT</button>
+          <button class="small danger" data-uid="${p.id}" data-sign="-1">TAKE</button></td></tr>`).join("");
+    tb.querySelectorAll("[data-uid]").forEach((b) => b.onclick = async () => {
+      const amount = Math.floor(Number(document.getElementById("amt").value));
+      if (!(amount > 0)) { say("crmsg", { message: "AT_BAD_AMOUNT" }); return; }
+      const sign = Number(b.dataset.sign);
+      const { error } = await sb.rpc("adjust_credits", {
+        p_user: b.dataset.uid, p_delta: sign * amount, p_memo: document.getElementById("memo").value.trim(),
+      });
+      say("crmsg", error, `${sign > 0 ? "MINTED" : "TOOK"} ${cr(amount)} ${CURRENCY} ${sign > 0 ? "FOR" : "FROM"} ${byId[b.dataset.uid].handle.toUpperCase()}.`);
+      loadWallets();
+      loadLedger();
+    });
+  }
+
+  async function loadLedger() {
+    const { data, error } = await sb.from("ledger").select("*").order("created_at", { ascending: false }).limit(50);
+    const tb = document.getElementById("ledger");
+    if (error) { tb.innerHTML = `<tr><td colspan="5" class="alert">${esc(AT.dbError(error))}</td></tr>`; return; }
+    tb.innerHTML = data.map((l) => `
+      <tr><td class="muted">${AT.ago(l.created_at)}</td><td>${name(l.from_id)}</td><td>${name(l.to_id)}</td>
+        <td class="muted">${esc(l.memo)} <span class="tag">${esc(l.kind.toUpperCase())}</span></td>
+        <td style="text-align:right">${cr(l.amount)}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">No movements.</td></tr>';
+  }
+
+  async function loadIntercept() {
+    const { data, error } = await sb.from("messages").select("id, sender_id, recipient_id, body, created_at, read_at")
+      .order("created_at", { ascending: false }).limit(50);
+    const ul = document.getElementById("intercept");
+    if (error) { ul.innerHTML = `<li class="alert">${esc(AT.dbError(error))}</li>`; return; }
+    ul.innerHTML = data.map((m) => `
+      <li><span class="muted" style="font-size:.85rem">${AT.ago(m.created_at)} // ${name(m.sender_id, "NODE BROADCAST")} &gt; ${name(m.recipient_id)}
+        ${m.read_at ? "" : '<span class="warn">UNREAD</span>'}</span><br>${esc(m.body)}
+        <button class="small danger" data-del="${m.id}">WIPE</button></li>`).join("") || '<li class="muted">No traffic.</li>';
+    ul.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => {
+      await sb.from("messages").delete().eq("id", b.dataset.del);
+      loadIntercept();
+    });
+  }
+
+  loadWallets();
+  loadLedger();
+  loadIntercept();
+  AT.on("ledger", () => { loadWallets(); loadLedger(); });
+});
+</script>
+</body>
+</html>

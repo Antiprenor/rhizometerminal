@@ -8,7 +8,9 @@
     ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY)
     : null;
 
-  const ROLE_LABELS = { xl: "XL", admin: "ADMIN", citizen: "CITIZEN", security: "SECURITY" };
+  const ROLE_LABELS = { xl: "XL", admin: "ADMIN", citizen: "CITIZEN", security: "SECURITY", publisher: "PUBLISHER" };
+  // GUESS: the currency's in-world name is not chosen yet (open question in the brief).
+  const CURRENCY = "CR";
   const SEC_LEVELS = { 1: "BASIC", 2: "AGENT", 3: "OFFICER" };
 
   function esc(s) {
@@ -112,16 +114,20 @@
   //   skin:     optional body class suffix, e.g. "security" -> body.skin-security
   const NAV = [
     { href: "home.html", key: "F1", label: "HOME", path: "/home", show: () => true },
-    { href: "security.html", key: "F2", label: "SECURITY", path: "/sec/casefiles", skin: "security",
+    { href: "msg.html", key: "F2", label: "MSG", path: "/msg", badge: "unread", show: () => true },
+    { href: "wallet.html", key: "F3", label: "CREDITS", path: "/wallet", show: () => true },
+    { href: "news.html", key: "F4", label: "NEWS", path: "/news", show: () => true },
+    { href: "security.html", key: "F5", label: "SECURITY", path: "/sec/casefiles", skin: "security",
       show: (me) => me.has("security") || me.has("xl") },
-    { href: "control.html", key: "F3", label: "CONTROL", path: "/ctl/roles", skin: "control",
+    { href: "control.html", key: "F6", label: "CONTROL", path: "/ctl/roles", skin: "control",
       show: (me) => me.has("xl") || me.has("admin") },
+    { href: "xl.html", key: "F7", label: "XL", path: "/xl/panel", skin: "control",
+      show: (me) => me.has("xl") },
   ];
   const addNav = (entry) => NAV.push(entry);
 
   // ---------- Status bar ----------
-  // Pages and later features update it with AT.status.set({ credits, unread }).
-  // Until credits and messages exist these show "----" and "0".
+  // live() below keeps it current: AT.status.set({ credits, unread }).
   const status = {
     el: null,
     set(values) {
@@ -168,8 +174,8 @@
       <span class="node">&#9670; <b>AETHERTECH</b></span>
       <span class="item" title="Signal"><span class="signal" aria-label="signal"><i></i><i></i><i></i><i></i></span><span class="nocarrier">NO CARRIER</span></span>
       <span class="spacer"></span>
-      <span class="item credits" title="Credits"><span class="lbl">CR</span><span class="val">----</span></span>
-      <span class="item pings" title="Unread pings" data-count="0"><span class="lbl">PING</span><span class="val">0</span></span>
+      <a class="item credits" href="wallet.html" title="Credits"><span class="lbl">${CURRENCY}</span><span class="val">----</span></a>
+      <a class="item pings" href="msg.html" title="Unread pings" data-count="0"><span class="lbl">PING</span><span class="val">0</span></a>
       <span class="item clock"></span>`;
     document.body.prepend(top);
     status.el = top;
@@ -244,14 +250,152 @@
         ${["full", "low", "off"].map((l) => `<button type="button" class="small" data-fx="${l}" aria-pressed="${fx === l}">${l.toUpperCase()}</button>`).join("")}
       </div>
       <p class="muted" style="font-size:.85rem">LOW stops flicker and motion. OFF removes glow and scanlines.</p>
+      <label>PING SOUND</label>
+      <div class="fx-pick">
+        ${["off", "on"].map((l) => `<button type="button" class="small" data-snd="${l}" aria-pressed="${soundOn() === (l === "on")}">${l.toUpperCase()}</button>`).join("")}
+      </div>
       <p><button type="button" class="danger wide" id="dc">DISCONNECT</button></p>`;
     document.body.append(back, sheet);
     sheet.querySelectorAll("[data-fx]").forEach((b) => b.onclick = () => {
       applyFx(b.dataset.fx);
       sheet.querySelectorAll("[data-fx]").forEach((x) => x.setAttribute("aria-pressed", x === b));
     });
+    sheet.querySelectorAll("[data-snd]").forEach((b) => b.onclick = () => {
+      localStorage.setItem("at-sound", b.dataset.snd);
+      sheet.querySelectorAll("[data-snd]").forEach((x) => x.setAttribute("aria-pressed", x === b));
+      if (b.dataset.snd === "on") blip();
+    });
     sheet.querySelector("#dc").onclick = disconnect;
     sheet.querySelector("[aria-pressed='true']").focus();
+  }
+
+  // ---------- Live pings ----------
+  // While a page is open, new messages and credit movements arrive through Supabase
+  // Realtime (the database only sends rows this user may read). Pages listen with
+  // AT.on("message", fn) / AT.on("ledger", fn) / AT.on("refresh", fn).
+  const listeners = {};
+  function on(evt, fn) { (listeners[evt] ||= []).push(fn); }
+  function emit(evt, data) { (listeners[evt] || []).forEach((fn) => { try { fn(data); } catch (e) { console.error(e); } }); }
+
+  let meRef = null;
+  const handleCache = {};
+  async function handleOf(uid) {
+    if (!uid) return null;
+    if (!(uid in handleCache)) {
+      const { data } = await sb.from("profiles").select("handle").eq("id", uid).maybeSingle();
+      handleCache[uid] = data?.handle || "unknown";
+    }
+    return handleCache[uid];
+  }
+
+  // Re-reads balance and unread count (on load, when the tab comes back, after actions).
+  async function refresh() {
+    if (!meRef) return;
+    const [{ data: w }, { count }] = await Promise.all([
+      sb.from("wallets").select("balance").eq("user_id", meRef.uid).maybeSingle(),
+      sb.from("messages").select("id", { count: "exact", head: true })
+        .eq("recipient_id", meRef.uid).is("read_at", null),
+    ]);
+    status.set({ credits: w ? w.balance : null, unread: count || 0 });
+    emit("refresh", { balance: w?.balance, unread: count || 0 });
+  }
+
+  function live(me) {
+    meRef = me;
+    refresh();
+    const uid = me.uid;
+    sb.channel("pings-" + uid)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: "recipient_id=eq." + uid },
+        async ({ new: m }) => {
+          const from = m.sender_id ? (await handleOf(m.sender_id)) : "NODE BROADCAST";
+          m.from_handle = from;
+          refresh();
+          emit("message", m);
+          if (!(location.pathname.endsWith("msg.html") && document.body.dataset.thread === String(m.sender_id || "node"))) {
+            toast(`PING // ${from}`, m.body, "msg.html?with=" + encodeURIComponent(m.sender_id ? from : "node"));
+          }
+        })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "ledger", filter: "to_id=eq." + uid },
+        async ({ new: l }) => {
+          refresh();
+          emit("ledger", l);
+          const from = l.from_id ? await handleOf(l.from_id) : "NODE";
+          toast(`+${cr(l.amount)} // ${from}`, l.memo || "Credits received.", "wallet.html", "ok");
+        })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "ledger", filter: "from_id=eq." + uid },
+        ({ new: l }) => {
+          refresh();
+          emit("ledger", l);
+          if (l.kind === "take") toast(`-${cr(l.amount)} // NODE`, l.memo || "Credits withdrawn.", "wallet.html", "alert");
+        })
+      .subscribe();
+    // Phones drop the live link when the screen locks; catch up when the page is back.
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+  }
+
+  // Small in-world notification in the corner. kind: "" (yellow ping), "ok", "alert".
+  function toast(title, body, href, kind = "") {
+    let box = document.querySelector(".toasts");
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "toasts";
+      box.setAttribute("role", "status");
+      box.setAttribute("aria-live", "polite");
+      document.body.append(box);
+    }
+    const t = document.createElement(href ? "a" : "div");
+    t.className = "toast " + kind;
+    if (href) t.href = href;
+    t.innerHTML = `<b>${esc(title)}</b><span>${esc(String(body).slice(0, 120))}</span>`;
+    box.prepend(t);
+    while (box.children.length > 3) box.lastChild.remove();
+    setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 400); }, 6000);
+    blip();
+  }
+
+  // Notification blip, off by default (brief). Toggle in SYS.
+  const soundOn = () => localStorage.getItem("at-sound") === "on";
+  let audio = null;
+  function blip() {
+    if (!soundOn()) return;
+    try {
+      audio ||= new (window.AudioContext || window.webkitAudioContext)();
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = "square";
+      o.frequency.setValueAtTime(880, audio.currentTime);
+      o.frequency.setValueAtTime(1320, audio.currentTime + 0.07);
+      g.gain.setValueAtTime(0.04, audio.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.18);
+      o.connect(g).connect(audio.destination);
+      o.start();
+      o.stop(audio.currentTime + 0.2);
+    } catch (e) { /* no audio, no problem */ }
+  }
+
+  // "4m ago", "2h ago", then a date.
+  function ago(ts) {
+    const s = (Date.now() - new Date(ts)) / 1000;
+    if (s < 60) return "now";
+    if (s < 3600) return Math.floor(s / 60) + "m ago";
+    if (s < 86400) return Math.floor(s / 3600) + "h ago";
+    return new Date(ts).toLocaleDateString();
+  }
+  const cr = (n) => Number(n || 0).toLocaleString("en-US");
+
+  // Database error codes from 03_v1_features.sql, in in-world words.
+  function dbError(error) {
+    const m = error?.message || "";
+    const known = {
+      AT_NO_SUCH_ACCOUNT: "UNKNOWN RECIPIENT: no handle or game ID matches.",
+      AT_SELF: "LOOP DETECTED: you cannot send to yourself.",
+      AT_BAD_AMOUNT: "INVALID AMOUNT.",
+      AT_INSUFFICIENT: "INSUFFICIENT " + CURRENCY + ".",
+      AT_ACCESS_DENIED: "ACCESS DENIED.",
+    };
+    const k = Object.keys(known).find((x) => m.includes(x));
+    if (k) return known[k];
+    if (/row-level security|permission denied/i.test(m)) return "ACCESS DENIED.";
+    return "NODE UNREACHABLE: " + m;
   }
 
   function deny(message) {
@@ -275,6 +419,7 @@
     const me = await whoami();
     if (!me) { location.href = "index.html"; return null; }
     chrome(me, active);
+    live(me);
     if (allowed && !allowed.some((r) => me.has(r))) {
       deny("Your credentials do not open this node.");
       return null;
@@ -285,6 +430,7 @@
   window.AT = {
     sb, configured, initialHash, esc, jackIn, pageUrl, disconnect, whoami, guard, deny, roleTags,
     applyFx, fxLevel, wait, powerOff, status, NAV, addNav, SEC_LEVELS,
+    CURRENCY, on, refresh, toast, ago, cr, dbError,
     GLITCH_RATE: 1, // 0.5 = calmer, 2 = twice as often. Later set by the XL panel.
   };
 })();

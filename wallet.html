@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0600">
+<meta name="robots" content="noindex">
+<title>AetherTech // Credits</title>
+<link rel="preload" href="fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/terminal.css">
+<script src="vendor/supabase-2.120.0.js" defer></script>
+<script src="js/config.js" defer></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<main class="wrap"><p class="muted loading">Establishing connection</p></main>
+
+<script>
+addEventListener("DOMContentLoaded", async () => {
+  const me = await AT.guard("wallet.html");
+  if (!me) return;
+  const { sb, esc, cr, CURRENCY } = AT;
+  const main = document.querySelector("main");
+  const to = new URLSearchParams(location.search).get("to") || "";
+
+  main.innerHTML = `
+    <section class="panel">
+      <h2>// WALLET</h2>
+      <div class="balance" id="bal">----<small>${CURRENCY}</small></div>
+      <p class="kv"><span>ACCOUNT</span><span class="dots"></span><span>${esc(me.profile.handle)} / ${esc(me.profile.game_id)}</span></p>
+    </section>
+
+    <section class="panel">
+      <h2>// TRANSFER</h2>
+      <form id="send" autocomplete="off">
+        <div class="row2">
+          <div><label for="to">TO (HANDLE OR GAME ID)</label><input id="to" required value="${esc(to)}"></div>
+          <div><label for="amt">AMOUNT</label><input id="amt" type="number" inputmode="numeric" min="1" step="1" required></div>
+        </div>
+        <label for="memo">MEMO</label>
+        <input id="memo" maxlength="140" placeholder="optional">
+        <p id="confirm" class="warn hidden"></p>
+        <p class="actions"><button type="submit" id="go">SEND ${CURRENCY}</button>
+          <button type="button" id="cancel" class="small hidden">CANCEL</button></p>
+        <p id="msg" role="status"></p>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>// LEDGER</h2>
+      <div class="scroll-x"><table>
+        <thead><tr><th>WHEN</th><th>WHO</th><th>MEMO</th><th style="text-align:right">${CURRENCY}</th></tr></thead>
+        <tbody id="ledger"><tr><td colspan="4" class="muted loading">Reading ledger</td></tr></tbody>
+      </table></div>
+    </section>`;
+
+  const { data: people } = await sb.from("profiles").select("id, handle, game_id");
+  const byId = Object.fromEntries((people || []).map((p) => [p.id, p]));
+  const find = (w) => (people || []).find((p) => p.handle === w.toLowerCase() || p.game_id === w.toUpperCase());
+
+  const bal = document.getElementById("bal");
+  AT.on("refresh", ({ balance }) => {
+    const before = bal.dataset.v;
+    bal.innerHTML = `${balance == null ? "----" : cr(balance)}<small>${CURRENCY}</small>`;
+    bal.dataset.v = balance;
+    if (before && before !== String(balance)) { bal.classList.remove("bump"); void bal.offsetWidth; bal.classList.add("bump"); }
+  });
+  AT.refresh();
+
+  async function loadLedger() {
+    const { data, error } = await sb.from("ledger").select("*")
+      .or(`from_id.eq.${me.uid},to_id.eq.${me.uid}`)
+      .order("created_at", { ascending: false }).limit(100);
+    const tb = document.getElementById("ledger");
+    if (error) { tb.innerHTML = `<tr><td colspan="4" class="alert">${esc(AT.dbError(error))}</td></tr>`; return; }
+    tb.innerHTML = data.map((l) => {
+      const incoming = l.to_id === me.uid;
+      const other = incoming ? l.from_id : l.to_id;
+      const who = other ? esc(byId[other]?.handle || "unknown") : (l.kind === "start" ? "NODE ISSUE" : "NODE");
+      return `<tr><td class="muted">${AT.ago(l.created_at)}</td><td>${incoming ? "&lt; " : "&gt; "}${who}</td>
+        <td class="muted">${esc(l.memo)}</td>
+        <td style="text-align:right" class="${incoming ? "amt-in" : "amt-out"}">${incoming ? "+" : "-"}${cr(l.amount)}</td></tr>`;
+    }).join("") || '<tr><td colspan="4" class="muted">No movements.</td></tr>';
+  }
+  loadLedger();
+  AT.on("ledger", loadLedger);
+
+  // Two-step send: first press shows what will happen, second press does it.
+  const form = document.getElementById("send");
+  const conf = document.getElementById("confirm");
+  const cancel = document.getElementById("cancel");
+  const go = document.getElementById("go");
+  let armed = null;
+  const disarm = () => { armed = null; conf.classList.add("hidden"); cancel.classList.add("hidden"); go.textContent = `SEND ${CURRENCY}`; };
+  cancel.onclick = disarm;
+  ["to", "amt", "memo"].forEach((id) => document.getElementById(id).addEventListener("input", disarm));
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById("msg");
+    msg.textContent = "";
+    const who = document.getElementById("to").value.trim();
+    const amount = Math.floor(Number(document.getElementById("amt").value));
+    const memo = document.getElementById("memo").value.trim();
+    if (!armed) {
+      const p = find(who);
+      if (!p) { msg.className = "alert"; msg.textContent = "UNKNOWN RECIPIENT: no handle or game ID matches."; return; }
+      if (p.id === me.uid) { msg.className = "alert"; msg.textContent = "LOOP DETECTED: you cannot send to yourself."; return; }
+      if (!(amount > 0)) { msg.className = "alert"; msg.textContent = "INVALID AMOUNT."; return; }
+      armed = { who: p.handle, amount, memo };
+      conf.textContent = `CONFIRM: send ${cr(amount)} ${CURRENCY} to ${p.handle} (${p.game_id})?`;
+      conf.classList.remove("hidden");
+      cancel.classList.remove("hidden");
+      go.textContent = "CONFIRM";
+      return;
+    }
+    go.disabled = true;
+    const { error } = await sb.rpc("send_credits", { p_to: armed.who, p_amount: armed.amount, p_memo: armed.memo });
+    go.disabled = false;
+    if (error) { msg.className = "alert"; msg.textContent = "TRANSFER REFUSED: " + AT.dbError(error); disarm(); return; }
+    msg.className = "ok";
+    msg.textContent = `TRANSFER COMPLETE: ${cr(armed.amount)} ${CURRENCY} to ${armed.who}.`;
+    form.reset();
+    disarm();
+    AT.refresh();
+    loadLedger();
+  };
+});
+</script>
+</body>
+</html>
