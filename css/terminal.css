@@ -701,3 +701,85 @@ body.fx-low .wanted-status.w4 .wanted-code, body.fx-off .wanted-status.w4 .wante
 .note-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .wanted-status > div:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .portrait-sheet { max-height: calc(100dvh - var(--dock-h) - var(--bar-h) - var(--safe-b) - 1rem); overflow-y: auto; }
+
+/* ---------- 11. Home dashboard ---------- */
+/* Phones: the windows stack in one column and links open full pages.
+   Tablets and computers (900px+): a grid of windows around a MAIN SCREEN,
+   and links in the small windows open inside it. */
+.dash > .panel { margin: 0.9rem 0; }
+.dash .win-list { list-style: none; padding: 0; margin: 0; }
+.dash .win-list > li { border-bottom: 1px dashed var(--amber-faint); }
+.dash .win-list > li:last-child { border-bottom: 0; }
+.dash .win-list a { display: block; padding: 0.3rem 0; text-decoration: none; }
+.dash .win-list a:hover { background: var(--amber-ghost); }
+.dash .win-list .top { display: flex; gap: 0.5rem; align-items: baseline; }
+.dash .win-list .top b { font-weight: normal; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash .win-list .top .when { font-size: 0.8rem; color: var(--amber-dim); white-space: nowrap; }
+.dash .win-list .sub { display: block; color: var(--amber-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.95rem; }
+.dash .unread b { color: var(--yellow); }
+.dash .unread b::before { content: "\25CF "; }
+.dash .win-more { display: block; text-align: right; font-size: 0.9rem; margin-top: 0.3rem; }
+.dash .mini-bal { font-size: 2.4rem; line-height: 1; color: var(--green); text-decoration: none; display: block; }
+.dash .mini-bal small { font-size: 1rem; color: var(--amber-dim); margin-left: 0.3rem; }
+.dash .idmini { display: flex; gap: 0.7rem; align-items: flex-start; text-decoration: none; }
+.dash .idmini .idcard-photo { width: 4.6rem; }
+.dash .idmini h3 { margin: 0; font-size: 1.4rem; overflow-wrap: anywhere; }
+.dash #screen-frame { display: none; width: 100%; border: 0; background: transparent; }
+.dash .screen-close { display: none; }
+
+@media (min-width: 900px) {
+  body.home main.wrap { max-width: none; padding: 0.5rem 0.75rem 0; }
+  body.home .pagehead.wrap { max-width: none; }
+  .dash {
+    display: grid;
+    gap: 0.6rem;
+    grid-template-columns: minmax(14rem, 1fr) minmax(0, 2.2fr) minmax(14rem, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
+    grid-template-areas:
+      "notice news   news"
+      "notice screen credits"
+      "notice screen msgs"
+      "notice screen id";
+    /* Fill the space between the status bar + page header and the dock. */
+    height: calc(100dvh - var(--bar-h) - var(--dock-h) - var(--safe-b) - 3.2rem);
+    min-height: 24rem;
+  }
+  .dash > .panel { margin: 0; min-height: 0; display: flex; flex-direction: column; }
+  .dash > .panel > .body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .w-notice { grid-area: notice; }
+  .w-news { grid-area: news; }
+  .w-news .rotator { min-height: 0; }
+  .w-news .rotator .story h3 { font-size: 1.3rem; }
+  .w-news .rotator .ticks { margin-top: 0.3rem; }
+  .w-news .rotator .story p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .w-screen { grid-area: screen; }
+  .w-credits { grid-area: credits; }
+  .w-msgs { grid-area: msgs; }
+  .w-id { grid-area: id; }
+  .w-screen.open > .body { overflow: hidden; padding: 0; }
+  .w-screen.open #screen-idle { display: none; }
+  .w-screen.open #screen-frame { display: block; height: 100%; }
+  .w-screen.open .screen-close { display: inline-block; }
+  .w-screen > h2 .screen-close { margin-left: auto; }
+  .w-screen > h2:has(.screen-close) { padding-right: 0.4rem; }
+  .w-screen.open > h2::after { content: none; }
+}
+
+/* Tablets: a slightly smaller type size so the side windows hold a few lines each. */
+@media (min-width: 900px) and (max-width: 1199px) {
+  :root:has(body.home) { --size: 18px; }
+}
+/* Phones: what you check most comes first; the directory goes last. */
+@media (max-width: 899px) {
+  .dash { display: flex; flex-direction: column; }
+  .w-news { order: 1; } .w-msgs { order: 2; } .w-credits { order: 3; }
+  .w-id { order: 4; } .w-notice { order: 5; } .w-screen { order: 6; }
+  .w-notice .body { max-height: 60vh; overflow-y: auto; }
+  .w-credits #ledger > li:nth-child(n+4) { display: none; }
+}
+
+/* A page shown inside the MAIN SCREEN: no chrome, no second CRT layer. */
+body.embedded { background: transparent; animation: none !important; min-height: 0; }
+body.embedded main.wrap { max-width: none; padding: 0.3rem 0.7rem 0.8rem; }
+body.embedded main > .panel:first-child { margin-top: 0.3rem; }
+body.embedded .chat { max-height: 50vh; }
