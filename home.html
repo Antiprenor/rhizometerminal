@@ -28,6 +28,7 @@
     <h1 id="h"></h1>
     <p class="kv"><span>GAME ID</span><span class="dots"></span><span id="gid"></span></p>
     <div id="roles"></div>
+    <p><a class="btn" href="profile.html">MY CITIZEN ID</a></p>
     <form id="bioform">
       <label for="bio">PUBLIC NOTE</label>
       <textarea id="bio" rows="2" maxlength="280"></textarea>
@@ -104,7 +105,7 @@ addEventListener("DOMContentLoaded", async () => {
   async function loadDir() {
     const { data } = await sb.from("profiles").select("handle, game_id, bio").order("handle");
     document.getElementById("dir").innerHTML = (data || []).map((p) =>
-      `<tr><td>${esc(p.handle)}</td><td>${esc(p.game_id)}</td><td class="muted">${esc(p.bio)}</td>
+      `<tr><td><a href="profile.html?u=${encodeURIComponent(p.handle)}">${esc(p.handle)}</a></td><td>${esc(p.game_id)}</td><td class="muted">${esc(p.bio)}</td>
       <td style="white-space:nowrap">${p.handle === me.profile.handle ? "" :
         `<a href="msg.html?with=${encodeURIComponent(p.handle)}">MSG</a> <a href="wallet.html?to=${encodeURIComponent(p.handle)}">PAY</a>`}</td></tr>`).join("");
   }

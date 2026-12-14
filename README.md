@@ -73,6 +73,38 @@ wallets, checks the balance and moves the amount in one step; `adjust_credits()`
 - Publishers can keep drafts that only Publishers and XL see.
 - Test publisher: `kestrel`.
 
+## Citizen IDs, Security notes and wanted status
+
+Run `supabase/06_profiles_security.sql` once in the SQL editor (after 01, and after 03/05 if you use them).
+It is safe to run again, and it adds a little test content when the 02 test accounts exist.
+
+| Page | Who | What it does |
+| --- | --- | --- |
+| `profile.html?u=rook` | Logged in | **Citizen ID**: handle, game ID, registration date, public note, MSG and PAY. No `u` = your own card. Directory handles on home, and the ID button in a chat, open it. Security and XL also see OPEN SECURITY FILE with the current status |
+| `dossier.html?u=rook` | Security, XL | **Security file** (red skin): wanted status with who set it and why, field notes every Security officer reads and writes, case files at your clearance, and a log of every status change |
+| `security.html` | Security, XL | Now has a **WANTED LIST** (everyone flagged, highest first) and OPEN FILE by handle or game ID |
+
+**Wanted levels** (GUESS, names live in `AT.WANTED` in `js/app.js`):
+
+| Code | Label | Meaning |
+| --- | --- | --- |
+| CLR | CLEAR | No flag |
+| REC | ON RECORD | Has committed offences, not wanted |
+| POI | PERSON OF INTEREST | Wanted for questioning |
+| DET | DETAIN | Wanted for apprehension |
+| PRI | PRIORITY TARGET | Major wanted |
+
+**What the database enforces:** citizens without Security never get notes, flags or history, and nobody gets
+the file about themselves (a Security player is never shown their own notes, flag or case files). XL sees
+everything. Flags change only through `set_flag()`, which records who, when and why.
+
+**Guesses to confirm:**
+- Security level caps the wanted level: Basic up to POI, Agent up to DETAIN, Officer and XL up to PRIORITY TARGET.
+  A lower rank can't change or clear a flag above its cap.
+- Notes are open to every Security level; case files keep their clearance levels.
+- A note can be purged by its author, any Officer, or XL. Admin gets no access to Security files.
+- The wanted status is not shown to the public or to the person.
+
 ## Accounts and email
 
 - Players register with a **real email**, which they must confirm before they can jack in.

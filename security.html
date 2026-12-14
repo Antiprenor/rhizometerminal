@@ -22,7 +22,19 @@
     <h2>// SECURITY TERMINAL</h2>
     <p class="kv"><span>CLEARANCE</span><span class="dots"></span><span id="clr" class="alert"></span></p>
     <label for="q">LOOKUP: HANDLE OR GAME ID</label>
-    <input id="q" autocapitalize="none" spellcheck="false" placeholder="rook / AT-1234">
+    <form id="open" class="compose" autocomplete="off">
+      <input id="q" autocapitalize="none" spellcheck="false" placeholder="rook / AT-1234">
+      <button type="submit" class="small">OPEN FILE</button>
+    </form>
+    <p class="muted" style="font-size:.85rem">Typing filters the lists below. OPEN FILE shows notes, wanted status and case files.</p>
+  </section>
+
+  <section class="panel">
+    <h2>// WANTED LIST</h2>
+    <div class="scroll-x"><table>
+      <thead><tr><th>STATUS</th><th>SUBJECT</th><th>REASON</th></tr></thead>
+      <tbody id="wanted"></tbody>
+    </table></div>
   </section>
 
   <section class="panel">
@@ -73,6 +85,15 @@ addEventListener("DOMContentLoaded", async () => {
     .map((l) => `<option value="${l}">${l} ${AT.SEC_LEVELS[l]}</option>`).join("");
 
   let all = [];
+  let flags = [];
+  async function loadWanted() {
+    const { data, error } = await sb.from("security_flags")
+      .select("level, reason, set_at, subject:profiles!security_flags_subject_id_fkey(handle, game_id)")
+      .order("level", { ascending: false }).order("set_at", { ascending: false });
+    if (error) { console.warn(error); document.getElementById("wanted").innerHTML = '<tr><td colspan="3" class="alert">NODE UNREACHABLE</td></tr>'; return; }
+    flags = data;
+    render();
+  }
   async function load() {
     const { data, error } = await sb.from("case_files")
       .select("id, clearance, title, body, created_at, subject:profiles!case_files_subject_id_fkey(handle, game_id), author:profiles!case_files_created_by_fkey(handle)")
@@ -87,13 +108,25 @@ addEventListener("DOMContentLoaded", async () => {
     const rows = all.filter((c) => !q || c.subject?.handle.includes(q) || c.subject?.game_id.toLowerCase().includes(q));
     document.getElementById("cases").innerHTML = rows.map((c) => `
       <tr>
-        <td>${esc(c.subject?.handle)}<br><span class="muted">${esc(c.subject?.game_id)}</span></td>
+        <td><a href="dossier.html?u=${encodeURIComponent(c.subject?.handle || "")}">${esc(c.subject?.handle)}</a><br><span class="muted">${esc(c.subject?.game_id)}</span></td>
         <td class="${c.clearance === 3 ? "alert" : ""}">${c.clearance}</td>
         <td><b>${esc(c.title)}</b><br>${esc(c.body)}<br><span class="muted">by ${esc(c.author?.handle || "?")}, ${new Date(c.created_at).toLocaleString()}</span></td>
       </tr>`).join("") || '<tr><td colspan="3" class="muted">No records at your clearance.</td></tr>';
+    const match = (s) => !q || s?.handle.includes(q) || s?.game_id.toLowerCase().includes(q);
+    document.getElementById("wanted").innerHTML = flags.filter((f) => match(f.subject)).map((f) => `
+      <tr>
+        <td>${AT.wantedTag(f.level)}</td>
+        <td><a href="dossier.html?u=${encodeURIComponent(f.subject?.handle || "")}">${esc(f.subject?.handle)}</a><br><span class="muted">${esc(f.subject?.game_id)}</span></td>
+        <td>${esc(f.reason)}<br><span class="muted">${AT.ago(f.set_at)}</span></td>
+      </tr>`).join("") || '<tr><td colspan="3" class="muted">Nobody flagged.</td></tr>';
   }
 
   document.getElementById("q").oninput = render;
+  document.getElementById("open").onsubmit = (e) => {
+    e.preventDefault();
+    const q = document.getElementById("q").value.trim();
+    if (q) location.href = "dossier.html?u=" + encodeURIComponent(q);
+  };
 
   document.getElementById("add").onsubmit = async (e) => {
     e.preventDefault();
@@ -114,6 +147,7 @@ addEventListener("DOMContentLoaded", async () => {
   };
 
   load();
+  loadWanted();
 });
 </script>
 </body>
