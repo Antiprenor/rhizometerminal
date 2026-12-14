@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>AetherTech // Reset passcode</title>
+<link rel="preload" href="fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/terminal.css">
+<script src="vendor/supabase-2.120.0.js" defer></script>
+<script src="js/config.js" defer></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<div class="placeholder-note">PLACEHOLDER STYLE</div>
+<main class="wrap">
+  <div class="logo">AETHERTECH</div>
+
+  <form id="ask" class="panel">
+    <h2>// PASSCODE RECOVERY</h2>
+    <label for="email">YOUR REAL EMAIL</label>
+    <input id="email" type="email" autocomplete="email" required>
+    <p><button type="submit">SEND RESET LINK</button></p>
+  </form>
+
+  <form id="set" class="panel hidden">
+    <h2>// NEW PASSCODE</h2>
+    <label for="pw">NEW PASSCODE <span class="muted">(8+ characters)</span></label>
+    <input id="pw" type="password" autocomplete="new-password" minlength="8" required>
+    <p><button type="submit">SAVE PASSCODE</button></p>
+  </form>
+
+  <p id="msg" role="status"></p>
+  <p><a href="index.html">BACK TO JACK IN</a></p>
+</main>
+
+<script>
+addEventListener("DOMContentLoaded", () => {
+  AT.applyFx();
+  const msg = document.getElementById("msg");
+  const say = (cls, text) => { msg.className = cls; msg.textContent = text; };
+  if (!AT.configured) { say("alert", "NODE UNREACHABLE (setup: fill in js/config.js)"); return; }
+  const ask = document.getElementById("ask");
+  const set = document.getElementById("set");
+
+  // Arriving from the email link: Supabase signs the player in for recovery.
+  const showSet = () => { ask.classList.add("hidden"); set.classList.remove("hidden"); };
+  if (AT.initialHash.includes("type=recovery")) showSet();
+  AT.sb.auth.onAuthStateChange((event) => { if (event === "PASSWORD_RECOVERY") showSet(); });
+
+  ask.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const { error } = await AT.sb.auth.resetPasswordForEmail(ask.email.value.trim(), { redirectTo: AT.pageUrl("reset.html") });
+    say(error ? "alert" : "ok", error ? "NODE BUSY: try again later" : "If that email is registered, a reset link is on its way.");
+  });
+
+  set.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const { error } = await AT.sb.auth.updateUser({ password: set.pw.value });
+    if (error) { say("alert", "WRITE FAILED: " + error.message); return; }
+    say("ok", "PASSCODE SAVED. Jacking in ...");
+    setTimeout(() => location.href = "home.html", 1200);
+  });
+});
+</script>
+</body>
+</html>

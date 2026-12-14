@@ -23,8 +23,8 @@ begin
     confirmation_token, recovery_token, email_change_token_new, email_change
   ) values (
     '00000000-0000-0000-0000-000000000000', uid, 'authenticated', 'authenticated',
-    v_email, crypt(p_password, gen_salt('bf')), now(),
-    '{"provider":"email","providers":["email"]}',
+    v_email, extensions.crypt(p_password, extensions.gen_salt('bf')), now(),
+    '{"provider":"email","providers":["email"],"seeded":true}',
     jsonb_build_object('handle', lower(p_handle)),
     now(), now(), '', '', '', ''
   );

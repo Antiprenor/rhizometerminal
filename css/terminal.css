@@ -175,7 +175,7 @@ th { color: var(--amber-dim); font-weight: normal; }
 .denied .big { font-size: 2.4rem; letter-spacing: 0.15em; }
 
 .placeholder-note {
-  position: fixed; right: 0.3rem; top: 2.2rem; z-index: 5;
+  position: fixed; left: 0.3rem; bottom: 3.9rem; z-index: 5;
   font-size: 0.7rem; opacity: 0.5; text-shadow: none;
 }
 

@@ -10,15 +10,27 @@ GitHub Pages, with a free Supabase project for logins, roles and data.
 | Page | Who sees it | What it does |
 | --- | --- | --- |
 | `index.html` | Everyone | Boot screen ("Establishing connection ...") and Jack in (login by handle + passcode) |
+| `signup.html` | Everyone | Register with event code, handle, real email and passcode; a confirmation link is emailed |
+| `reset.html` | Everyone | Forgot passcode: emails a reset link, then lets the player set a new passcode |
 | `home.html` | Logged in | Identity (handle, game ID, roles), editable public note, notice board, directory, screen effects setting |
 | `security.html` | Security, XL | Case files filtered by clearance, lookup by handle or game ID, new entries. Others get ACCESS DENIED, plus a test line proving the database returns 0 records |
-| `control.html` | XL, Admin | Role table: tick roles on and off, set Security level. Admin cannot touch XL |
+| `control.html` | XL, Admin | Role table: tick roles on and off, set Security level. Admin cannot touch XL. Shows each player's email and whether it is confirmed, with a CSV export |
 
-Handles are turned into hidden fake emails (`rook` -> `rook@aethertech.invalid`), so nobody needs a real email.
+## Accounts and email
+
+- Players register with a **real email**, which they must confirm before they can jack in.
+- They still **log in with their handle**. The database function `login_email` returns the account's email
+  only when the passcode is right, so no player can look up another player's address. Ten wrong passcodes
+  in 15 minutes lock that handle for a while.
+- Only **XL and Admin** can see emails (`staff_emails`), on the Control page.
+- Registration needs the **event code** (default `NEONRAIN`; the repo is public, so change it right after setup, in SQL:
+  `update private.settings set value = 'NEWCODE' where key = 'event_code';`). A wrong code makes the database refuse the account.
 
 Access is enforced in the database with row level security (`supabase/01_schema.sql`), not only by hiding links.
 
 ## Test accounts
+
+The seeded accounts use fake `@aethertech.invalid` emails, are pre-confirmed, and skip the event code.
 
 All use the passcode **`jackin-2077`**. Change or delete them before the event.
 
@@ -41,6 +53,7 @@ everyone else sees none.
 - Only XL (not Admin) reads case files.
 - Anyone logged in posts on the notice board; the author, XL and Admin can remove posts.
 - Players can edit only their public note; handle and game ID are staff-only.
+- Admin sees players' emails, the same as XL.
 - Roles in this first cut: XL, Admin, Citizen, Security. Visitor, Breacher, Medical and Publisher come later.
 
 ## Setup
@@ -48,11 +61,17 @@ everyone else sees none.
 ### 1. Supabase
 
 1. Create a free project at supabase.com.
-2. **Authentication > Sign In / Providers > Email**: turn **Confirm email** off.
-   Also turn **Allow new users to sign up** off for now, since there is no sign-up page yet (the event code comes later).
-3. **SQL Editor > New query**: paste and run `supabase/01_schema.sql`, then `supabase/02_seed.sql`.
+2. **Authentication > Sign In / Providers > Email**: keep **Confirm email** on, and keep sign-ups allowed.
+3. **Custom SMTP (needed for real players).** Supabase's built-in mailer only sends to your own team members,
+   2 emails an hour. Sign up for a free SMTP service (for example Brevo or Resend), then fill in
+   **Authentication > Emails > SMTP Settings**. The limit then becomes 30 an hour; raise it under
+   **Authentication > Rate Limits** before a sign-up rush. See https://supabase.com/docs/guides/auth/auth-smtp
+4. **Authentication > URL Configuration**: set **Site URL** to your GitHub Pages address
+   (`https://<user>.github.io/<repo>/`) and add `https://<user>.github.io/<repo>/**` to **Redirect URLs**,
+   so confirm and reset links come back to the site.
+5. **SQL Editor > New query**: paste and run `supabase/01_schema.sql`, then `supabase/02_seed.sql`.
    Both can be run again safely.
-4. **Project Settings > API keys**: copy the Project URL and the anon / publishable key into `js/config.js`.
+6. **Project Settings > API keys**: copy the Project URL and the anon / publishable key into `js/config.js`.
    Never put the service_role / secret key in this repository.
 
 ### 2. GitHub Pages

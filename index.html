@@ -24,6 +24,7 @@
     <input id="password" name="password" type="password" autocomplete="current-password" required>
     <p><button type="submit">JACK IN</button></p>
     <p id="msg" role="status"></p>
+    <p class="muted"><a href="signup.html">NEW ON THE NET? REGISTER</a><br><a href="reset.html">FORGOT PASSCODE</a></p>
   </form>
 </main>
 
@@ -60,9 +61,12 @@ addEventListener("DOMContentLoaded", async () => {
       msg.textContent = "ACCESS GRANTED";
       location.href = "home.html";
     } catch (err) {
-      console.warn(err);
       msg.className = "alert";
-      msg.textContent = "ACCESS DENIED: unknown handle or passcode";
+      msg.textContent = {
+        UNCONFIRMED: "ACCESS PENDING: confirm the link in your email first",
+        LOCKED: "HANDLE LOCKED: too many attempts, try again in 15 minutes",
+        NODE: "NODE UNREACHABLE: try again",
+      }[err.message] || "ACCESS DENIED: unknown handle or passcode";
     }
   });
 });

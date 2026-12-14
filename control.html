@@ -33,17 +33,23 @@ addEventListener("DOMContentLoaded", async () => {
         <tbody id="users"></tbody>
       </table></div>
       <p id="msg" role="status"></p>
+      <p><button type="button" id="csv" class="small">EXPORT CONTACT LIST (CSV)</button></p>
     </section>`;
 
   async function load() {
-    const [{ data: people }, { data: roles }] = await Promise.all([
+    const [{ data: people }, { data: roles }, { data: mails }] = await Promise.all([
       sb.from("profiles").select("id, handle, game_id").order("handle"),
       sb.from("user_roles").select("user_id, role, level"),
+      sb.rpc("staff_emails"),
     ]);
+    const mail = (uid) => (mails || []).find((m) => m.user_id === uid);
+    contacts = people.map((p) => ({ ...p, email: mail(p.id)?.email || "", confirmed: !!mail(p.id)?.confirmed }));
     const get = (uid, r) => roles.find((x) => x.user_id === uid && x.role === r);
     document.getElementById("users").innerHTML = people.map((p) => `
       <tr>
-        <td>${esc(p.handle)}<br><span class="muted">${esc(p.game_id)}</span></td>
+        <td>${esc(p.handle)}<br><span class="muted">${esc(p.game_id)}</span>
+          <br><span class="muted">${esc(mail(p.id)?.email || "")}</span>
+          ${mail(p.id) && !mail(p.id).confirmed ? '<span class="warn">UNCONFIRMED</span>' : ""}</td>
         ${ROLES.map((r) => {
           const held = get(p.id, r);
           const locked = r === "xl" && !isXL;
@@ -69,6 +75,18 @@ addEventListener("DOMContentLoaded", async () => {
       report(res.error);
     });
   }
+
+  let contacts = [];
+  document.getElementById("csv").onclick = () => {
+    const q = (v) => '"' + String(v).replace(/"/g, '""') + '"';
+    const csv = ["handle,game_id,email,confirmed"]
+      .concat(contacts.map((c) => [c.handle, c.game_id, c.email, c.confirmed].map(q).join(",")))
+      .join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    a.download = "aethertech-contacts.csv";
+    a.click();
+  };
 
   function report(error) {
     const msg = document.getElementById("msg");

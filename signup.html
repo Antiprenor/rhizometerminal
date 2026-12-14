@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>AetherTech // Register</title>
+<link rel="preload" href="fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/terminal.css">
+<script src="vendor/supabase-2.120.0.js" defer></script>
+<script src="js/config.js" defer></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<div class="placeholder-note">PLACEHOLDER STYLE</div>
+<main class="wrap">
+  <div class="logo">AETHERTECH</div>
+  <p>NEW CITIZEN REGISTRATION</p>
+
+  <form id="reg" class="panel">
+    <h2>// REGISTER</h2>
+    <label for="code">EVENT CODE</label>
+    <input id="code" autocapitalize="characters" spellcheck="false" required>
+
+    <label for="handle">HANDLE <span class="muted">(3-20 letters, digits or _)</span></label>
+    <input id="handle" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9_]{3,20}" required>
+
+    <label for="email">REAL EMAIL <span class="muted">(only the organisers see it)</span></label>
+    <input id="email" type="email" autocomplete="email" required>
+
+    <label for="pw">PASSCODE <span class="muted">(8+ characters)</span></label>
+    <input id="pw" type="password" autocomplete="new-password" minlength="8" required>
+
+    <p class="warn">WARNING: messages on this net are not private. Other players can hack them.
+      Use a throwaway passcode, never one you use anywhere else.</p>
+    <label style="display:flex;gap:.5rem;align-items:center">
+      <input type="checkbox" id="agree" required> I UNDERSTAND
+    </label>
+
+    <p><button type="submit">REGISTER</button></p>
+    <p id="msg" role="status"></p>
+  </form>
+  <p><a href="index.html">BACK TO JACK IN</a></p>
+</main>
+
+<script>
+addEventListener("DOMContentLoaded", () => {
+  AT.applyFx();
+  const form = document.getElementById("reg");
+  const msg = document.getElementById("msg");
+  const say = (cls, text) => { msg.className = cls; msg.textContent = text; };
+  if (!AT.configured) { say("alert", "NODE UNREACHABLE (setup: fill in js/config.js)"); return; }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const handle = form.handle.value.trim().toLowerCase();
+    say("", "Transmitting ...");
+
+    const { data: free } = await AT.sb.rpc("handle_available", { p_handle: handle });
+    if (free === false) { say("alert", "HANDLE TAKEN: pick another"); return; }
+
+    const { data, error } = await AT.sb.auth.signUp({
+      email: form.email.value.trim(),
+      password: form.pw.value,
+      options: {
+        data: { handle, event_code: form.code.value.trim().toUpperCase() },
+        emailRedirectTo: AT.pageUrl("index.html"),
+      },
+    });
+    if (error) {
+      console.warn(error);
+      // A wrong event code makes the database refuse the account, which Supabase reports as a generic error.
+      say("alert", error.status === 429 ? "NODE BUSY: too many registrations, try again later"
+        : "REGISTRATION REFUSED: check the event code and your details");
+      return;
+    }
+    form.querySelectorAll("input, button").forEach((el) => el.disabled = true);
+    say("ok", data.session
+      ? "REGISTERED. Jack in with your handle."
+      : "LINK SENT. Open the email we sent you and confirm, then jack in with your handle.");
+  });
+});
+</script>
+</body>
+</html>

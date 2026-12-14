@@ -1,6 +1,8 @@
 // AetherTech terminal: shared helpers for every page.
 (function () {
   const cfg = window.AT_CONFIG;
+  // Email links (confirm, reset) arrive with tokens in the hash; remember it before Supabase clears it.
+  const initialHash = location.hash;
   const configured = cfg && !cfg.SUPABASE_URL.includes("YOUR-PROJECT");
   const sb = configured
     ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY)
@@ -14,13 +16,19 @@
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
-  function handleToEmail(handle) {
-    return handle.trim().toLowerCase() + "@" + cfg.EMAIL_DOMAIN;
+  // Players type a handle; the database hands back the account's email only if the
+  // passcode is right (see login_email in 01_schema.sql), then we sign in normally.
+  async function jackIn(handle, password) {
+    const { data: email, error } = await sb.rpc("login_email", { p_handle: handle, p_password: password });
+    if (error) throw new Error(error.message.includes("AT_LOCKED") ? "LOCKED" : "NODE");
+    if (!email) throw new Error("DENIED");
+    const res = await sb.auth.signInWithPassword({ email, password });
+    if (res.error) throw new Error(res.error.code === "email_not_confirmed" ? "UNCONFIRMED" : "DENIED");
   }
 
-  async function jackIn(handle, password) {
-    const { error } = await sb.auth.signInWithPassword({ email: handleToEmail(handle), password });
-    if (error) throw error;
+  // Where Supabase email links (confirm, reset) send people back to.
+  function pageUrl(page) {
+    return new URL(page, location.href).href.split("#")[0].split("?")[0];
   }
 
   async function disconnect() {
@@ -129,5 +137,5 @@
     return me;
   }
 
-  window.AT = { sb, configured, esc, jackIn, disconnect, whoami, guard, deny, roleTags, applyFx, SEC_LEVELS };
+  window.AT = { sb, configured, initialHash, esc, jackIn, pageUrl, disconnect, whoami, guard, deny, roleTags, applyFx, SEC_LEVELS };
 })();
