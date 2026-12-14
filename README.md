@@ -54,6 +54,15 @@ phone comes back from the lock screen. A short blip can be turned on under SYS (
 **How credits stay honest.** Players cannot write to `wallets` or `ledger` at all. `send_credits()` locks both
 wallets, checks the balance and moves the amount in one step; `adjust_credits()` does the same for XL only.
 
+**Credits in chat** (`supabase/05_credit_requests.sql`, run after 03). In any chat, open
+`CR // REQUEST OR SEND CREDITS`:
+- **REQUEST** puts a card in the chat. The other side gets a ping and PAY / DECLINE buttons; the asker can CANCEL.
+  Paying moves the credits and closes the request in one database step, so it can't be paid twice.
+- **SEND** pays without being asked (press twice to confirm). Sends from the wallet page now show in the chat too.
+- Players can only write plain text messages; request and payment cards come only from the database functions.
+- At most 5 open requests to the same person. Requests don't expire (guess).
+- Re-running `03_v1_features.sql` after 05 puts back the old `send_credits`; run 05 again after it.
+
 **Guesses to confirm (V1):**
 
 - Currency shown as **CR** (`AT.CURRENCY` in `js/app.js`); every account starts with **500**
