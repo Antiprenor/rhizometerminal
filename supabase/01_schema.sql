@@ -1,9 +1,9 @@
--- AetherTech terminal: proof of concept schema
+-- Rhizome-terminal: proof of concept schema
 -- Run this once in the Supabase SQL editor (Dashboard > SQL Editor > New query).
 -- It is safe to read top to bottom: tables, a role check helper, then row level security.
 --
 -- GUESSES (open questions in the brief, marked so they are easy to change):
---   * Game ID format is "AT-" plus 4 digits, assigned by the system.
+--   * ID-number format is "AT-" plus 4 digits, assigned by the system.
 --   * Security levels: 1 Basic, 2 Agent, 3 Officer. A higher level sees everything a lower one sees.
 --   * Only XL can read every case file; Admin cannot (Admin fixes accounts, not investigations).
 --   * Anyone logged in can post on the notice board; XL, Admin and the author can remove a post.
@@ -101,7 +101,7 @@ create table if not exists private.login_failures (
 create index if not exists login_failures_handle_at on private.login_failures (handle, at);
 
 -- ---------------------------------------------------------------- new accounts
--- Every new auth user gets a profile, a game ID and the citizen role.
+-- Every new auth user gets a profile, a ID-number and the citizen role.
 -- Sign-up sends { "handle": "rook", "event_code": "..." } as metadata.
 -- A wrong event code or a taken handle cancels the whole sign-up.
 -- Accounts made in the SQL editor with app metadata { "seeded": true } skip the code check.
@@ -240,7 +240,7 @@ create policy "profiles: update" on public.profiles
   using (id = auth.uid() or public.has_role('xl') or public.has_role('admin'))
   with check (id = auth.uid() or public.has_role('xl') or public.has_role('admin'));
 
--- Players may only change their bio; handle and game ID stay with staff.
+-- Players may only change their bio; handle and ID-number stay with staff.
 revoke update on public.profiles from authenticated;
 grant update (bio) on public.profiles to authenticated;
 

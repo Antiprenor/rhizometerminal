@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0600">
 <meta name="robots" content="noindex">
-<title>AetherTech // Citizen ID</title>
+<title>Rhizome-terminal // Citizen ID</title>
 <link rel="preload" href="fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/terminal.css">
 <script src="vendor/supabase-2.120.0.js" defer></script>
@@ -17,7 +17,7 @@
 <main class="wrap"><p class="muted loading">Establishing connection</p></main>
 
 <script>
-// Public citizen ID: profile.html?u=<handle or game ID>. No parameter = your own.
+// Public citizen ID: profile.html?u=<handle or ID-number>. No parameter = your own.
 // Everyone logged in sees the same card. Security and XL also get a link to the
 // Security file (dossier.html), which the database keeps from everyone else.
 addEventListener("DOMContentLoaded", async () => {
@@ -37,7 +37,7 @@ addEventListener("DOMContentLoaded", async () => {
     <section class="panel">
       <h2>// CITIZEN LOOKUP</h2>
       <form id="find" class="compose" autocomplete="off">
-        <input id="who" autocapitalize="none" spellcheck="false" placeholder="handle or game ID" aria-label="Handle or game ID" required>
+        <input id="who" autocapitalize="none" spellcheck="false" placeholder="handle or ID-number" aria-label="Handle or ID-number" required>
         <button type="submit" class="small">SEARCH</button>
       </form>
     </section>`;
@@ -57,7 +57,7 @@ addEventListener("DOMContentLoaded", async () => {
           <div class="idcard-photo" id="photo">${AT.portrait.img(p)}</div>
           <div class="idcard-text">
             <h1>${esc(p.handle.toUpperCase())}</h1>
-            <p class="kv"><span>GAME ID</span><span class="dots"></span><span>${esc(p.game_id)}</span></p>
+            <p class="kv"><span>ID-NUMBER</span><span class="dots"></span><span>${esc(p.game_id)}</span></p>
             <p class="kv"><span>ISSUED</span><span class="dots"></span><span>${new Date(p.created_at).toLocaleDateString()}</span></p>
             ${canEdit ? `<p><button type="button" class="small" id="setphoto">${p.portrait_v ? "CHANGE" : "ADD"} PORTRAIT</button></p>` : ""}
           </div>

@@ -1,0 +1,10 @@
+TITLE: Memo 7 // blackout schedule
+KEYWORDS: blackout, memo, aethertech, grid
+PASSWORD: neonrain
+HINT: what falls on the city at night
+HACK: 2
+---
+SAMPLE FILE: delete or replace me.
+
+Grid sector 4 goes dark at 02:00. Security is to keep the lifts running.
+Nobody outside management is to know.

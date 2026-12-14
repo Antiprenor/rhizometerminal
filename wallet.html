@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0600">
 <meta name="robots" content="noindex">
-<title>AetherTech // Credits</title>
+<title>Rhizome-terminal // Credits</title>
 <link rel="preload" href="fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/terminal.css">
 <script src="vendor/supabase-2.120.0.js" defer></script>
@@ -34,7 +34,7 @@ addEventListener("DOMContentLoaded", async () => {
       <h2>// TRANSFER</h2>
       <form id="send" autocomplete="off">
         <div class="row2">
-          <div><label for="to">TO (HANDLE OR GAME ID)</label><input id="to" required value="${esc(to)}"></div>
+          <div><label for="to">TO (HANDLE OR ID-NUMBER)</label><input id="to" required value="${esc(to)}"></div>
           <div><label for="amt">AMOUNT</label><input id="amt" type="number" inputmode="numeric" min="1" step="1" required></div>
         </div>
         <label for="memo">MEMO</label>
@@ -104,7 +104,7 @@ addEventListener("DOMContentLoaded", async () => {
     const memo = document.getElementById("memo").value.trim();
     if (!armed) {
       const p = find(who);
-      if (!p) { msg.className = "alert"; msg.textContent = "UNKNOWN RECIPIENT: no handle or game ID matches."; return; }
+      if (!p) { msg.className = "alert"; msg.textContent = "UNKNOWN RECIPIENT: no handle or ID-number matches."; return; }
       if (p.id === me.uid) { msg.className = "alert"; msg.textContent = "LOOP DETECTED: you cannot send to yourself."; return; }
       if (!(amount > 0)) { msg.className = "alert"; msg.textContent = "INVALID AMOUNT."; return; }
       armed = { who: p.handle, amount, memo };

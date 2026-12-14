@@ -1,4 +1,4 @@
--- AetherTech terminal: V1 features (news, messages, credits, XL panel)
+-- Rhizome-terminal: V1 features (news, messages, credits, XL panel)
 -- Run AFTER 01_schema.sql, in the Supabase SQL editor. Safe to run more than once.
 --
 -- GUESSES (open questions in the brief, marked so they are easy to change):
@@ -101,7 +101,7 @@ create trigger on_profile_created
   after insert on public.profiles
   for each row execute function public.handle_new_profile();
 
--- Look up an account by handle or game ID (case-insensitive).
+-- Look up an account by handle or ID-number (case-insensitive).
 create or replace function public.find_account(p_who text)
 returns uuid
 language sql stable security definer set search_path = ''

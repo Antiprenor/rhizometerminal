@@ -1,4 +1,4 @@
--- AetherTech terminal: test content for the V1 features.
+-- Rhizome-terminal: test content for the V1 features.
 -- Run after 03_v1_features.sql (and after 02_seed.sql, which makes the test accounts).
 -- Only adds things when the tables are empty, so it is safe to run again.
 
@@ -22,7 +22,7 @@ begin
        kestrel, now() - interval '3 hours'),
       ('Alliansen Inc. sponsors the night market',
        'Free power for every stall on Foundry Row, says Alliansen.',
-       E'Alliansen Inc. will cover the power bill for every registered stall at this weekend''s night market.\n\n"We give back to the streets that built us," a spokesperson said. Stall holders must register their game ID at the Alliansen booth.',
+       E'Alliansen Inc. will cover the power bill for every registered stall at this weekend''s night market.\n\n"We give back to the streets that built us," a spokesperson said. Stall holders must register their ID-number at the Alliansen booth.',
        kestrel, now() - interval '2 hours'),
       ('Curfew patrols extended in South Central',
        'Security doubles patrols after three reported data leaks.',

@@ -1,4 +1,4 @@
--- AetherTech terminal: citizen profiles, Security notes and wanted flags
+-- Rhizome-terminal: citizen profiles, Security notes and wanted flags
 -- Run AFTER 01_schema.sql (and 03/05 if you use them), in the Supabase SQL editor.
 -- Safe to run more than once.
 --

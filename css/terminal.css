@@ -1,4 +1,4 @@
-/* AetherTech terminal shell, v2.
+/* Rhizome-terminal shell, v2.
    Amber phosphor CRT, mobile first. The WA:MP4 CREW deck is the style reference;
    values marked GUESS are stand-ins until its screenshots or files arrive.
 
@@ -275,7 +275,7 @@ tbody tr:hover td { background: var(--amber-ghost); }
   letter-spacing: 0.08em;
 }
 
-/* Key / value lines, e.g. GAME ID ...... AT-0042 */
+/* Key / value lines, e.g. ID-NUMBER ...... AT-0042 */
 .kv { display: flex; gap: 0.4rem; align-items: baseline; }
 .kv > :first-child { color: var(--amber-dim); }
 .kv .dots { flex: 1; border-bottom: 2px dotted var(--amber-faint); transform: translateY(-0.25em); }
@@ -466,6 +466,7 @@ body.fx-full .logo { animation: logo-jitter 5s infinite; }
   94% { transform: translateX(-2px); }
 }
 body.fx-off .logo { text-shadow: none; }
+.logo small { display: block; font-size: 0.42em; letter-spacing: 0.32em; margin-top: 0.15em; }
 .tagline { color: var(--amber-dim); letter-spacing: 0.3em; font-size: 0.9rem; margin-bottom: 1.2rem; }
 .tagline::before { content: ""; display: block; height: 2px; width: 100%; margin-bottom: 0.4rem;
   background: linear-gradient(90deg, var(--amber), transparent); box-shadow: 0 0 8px var(--amber); }
@@ -531,6 +532,26 @@ body.skin-control {
   --accent: var(--yellow);
   --accent-rgb: 255, 225, 77;
 }
+body.skin-hack {
+  --accent: var(--green);
+  --accent-rgb: 93, 255, 106;
+  --bg-hi: #031203;
+}
+body.skin-hack .panel { border-color: rgba(93, 255, 106, 0.22); }
+
+/* NET + HACK */
+.net-hit { display: block; text-decoration: none; }
+.net-hit .addr, .net-addr { color: var(--amber-dim); font-size: 0.85rem; letter-spacing: 0.04em; word-break: break-all; }
+.net-hit .kw, .net-kw { color: var(--amber-dim); font-size: 0.85rem; }
+.net-body { white-space: pre-wrap; word-break: break-word; margin: 0.6rem 0 0; }
+.net-img { display: block; width: 100%; max-width: 26rem; height: auto; margin: 0.5rem 0; border: 1px solid rgba(var(--accent-rgb), 0.35); }
+.net-lock { border: 1px dashed var(--red); padding: 0.6rem; margin: 0.6rem 0; }
+.net-help { font: inherit; white-space: pre-wrap; font-size: 0.85rem; color: var(--amber-dim); margin: 0.4rem 0; }
+.crack { font: inherit; font-size: 0.85rem; white-space: pre; overflow: hidden; height: 7.5em; margin: 0.4rem 0;
+  color: var(--green); text-shadow: 0 0 6px rgba(93, 255, 106, 0.5); }
+.trace .portrait { width: 6rem; float: right; margin: 0 0 0.5rem 0.6rem; }
+.trace h2 { clear: both; }
+.panel .pe-row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
 @media (max-width: 420px) { .banner span + span { display: none; } }
 
 /* ---------- 9. V1 features: pings, news, messages, credits ---------- */

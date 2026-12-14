@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0600">
 <meta name="robots" content="noindex">
-<title>AetherTech // Control</title>
+<title>Rhizome-terminal // Control</title>
 <link rel="preload" href="fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/terminal.css">
 <script src="vendor/supabase-2.120.0.js" defer></script>
@@ -22,7 +22,9 @@ addEventListener("DOMContentLoaded", async () => {
   const { sb, esc } = AT;
   const main = document.querySelector("main");
   const isXL = me.has("xl");
-  const ROLES = ["citizen", "publisher", "security", "admin", "xl"];
+  const ROLES = ["citizen", "publisher", "security", "hacker", "admin", "xl"];
+  // Roles that carry a level 1-3, with the level names.
+  const LEVELS = { security: AT.SEC_LEVELS, hacker: AT.HACK_LEVELS };
 
   main.innerHTML = `
     <div class="banner"><span>&#9670; NODE CONTROL</span><span>${isXL ? "XL" : "ADMIN"} SESSION</span></div>
@@ -55,9 +57,9 @@ addEventListener("DOMContentLoaded", async () => {
           const held = get(p.id, r);
           const locked = r === "xl" && !isXL;
           let cell = `<input type="checkbox" data-uid="${p.id}" data-role="${r}" ${held ? "checked" : ""} ${locked ? "disabled" : ""}>`;
-          if (r === "security" && held) {
-            cell += `<br><select data-uid="${p.id}" data-level>${[1, 2, 3].map((l) =>
-              `<option value="${l}" ${held.level === l ? "selected" : ""}>${AT.SEC_LEVELS[l]}</option>`).join("")}</select>`;
+          if (LEVELS[r] && held) {
+            cell += `<br><select data-uid="${p.id}" data-level="${r}" aria-label="${r} level">${[1, 2, 3].map((l) =>
+              `<option value="${l}" ${held.level === l ? "selected" : ""}>${LEVELS[r][l]}</option>`).join("")}</select>`;
           }
           return `<td>${cell}</td>`;
         }).join("")}
@@ -66,13 +68,13 @@ addEventListener("DOMContentLoaded", async () => {
     document.querySelectorAll("#users input[data-role]").forEach((box) => box.onchange = async () => {
       const { uid, role } = box.dataset;
       const res = box.checked
-        ? await sb.from("user_roles").insert({ user_id: uid, role, level: role === "security" ? 1 : null })
+        ? await sb.from("user_roles").insert({ user_id: uid, role, level: LEVELS[role] ? 1 : null })
         : await sb.from("user_roles").delete().eq("user_id", uid).eq("role", role);
       report(res.error);
     });
     document.querySelectorAll("#users select[data-level]").forEach((sel) => sel.onchange = async () => {
       const res = await sb.from("user_roles").update({ level: Number(sel.value) })
-        .eq("user_id", sel.dataset.uid).eq("role", "security");
+        .eq("user_id", sel.dataset.uid).eq("role", sel.dataset.level);
       report(res.error);
     });
   }
@@ -85,7 +87,7 @@ addEventListener("DOMContentLoaded", async () => {
       .join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    a.download = "aethertech-contacts.csv";
+    a.download = "rhizome-contacts.csv";
     a.click();
   };
 

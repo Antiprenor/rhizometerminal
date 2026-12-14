@@ -1,0 +1,21 @@
+# Copies the .txt files in net/ into the NET (Supabase) on every push to main that
+# changes them. Needs the repository secret SUPABASE_SECRET_KEY (see README).
+# Run it by hand: Actions > NET import > Run workflow.
+name: NET import
+on:
+  push:
+    branches: [main]
+    paths: ["net/**", "js/netfile.js", "tools/net-sync.cjs"]
+  workflow_dispatch:
+concurrency: net-import
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node tools/net-sync.cjs
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}

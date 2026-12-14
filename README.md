@@ -1,4 +1,4 @@
-# AetherTech terminal: proof of concept
+# Rhizome-terminal (powered by AetherTech): proof of concept
 
 A lightweight in-world terminal for the cyberpunk larp. Static HTML, CSS and vanilla JS on
 GitHub Pages, with a free Supabase project for logins, roles and data.
@@ -29,8 +29,8 @@ GUESS in `css/terminal.css` wait for the deck's screenshots or files.
 | `index.html` | Everyone | Boot screen ("Establishing connection ...") and Jack in (login by handle + passcode) |
 | `signup.html` | Everyone | Register with event code, handle, real email and passcode; a confirmation link is emailed |
 | `reset.html` | Everyone | Forgot passcode: emails a reset link, then lets the player set a new passcode |
-| `home.html` | Logged in | Identity (handle, game ID, roles), editable public note, notice board, directory, screen effects setting |
-| `security.html` | Security, XL | Case files filtered by clearance, lookup by handle or game ID, new entries. Others get ACCESS DENIED, plus a test line proving the database returns 0 records |
+| `home.html` | Logged in | Identity (handle, ID-number, roles), editable public note, notice board, directory, screen effects setting |
+| `security.html` | Security, XL | Case files filtered by clearance, lookup by handle or ID-number, new entries. Others get ACCESS DENIED, plus a test line proving the database returns 0 records |
 | `control.html` | XL, Admin | Role table: tick roles on and off, set Security level. Admin cannot touch XL. Shows each player's email and whether it is confirmed, with a CSV export |
 
 ## V1 features: news, messages, credits, XL panel
@@ -41,8 +41,8 @@ Run `supabase/03_v1_features.sql` once in the SQL editor (after `01_schema.sql`)
 | Page | Key | Who | What it does |
 | --- | --- | --- | --- |
 | `home.html` | F1 | Logged in | Now opens with the **news rotator** (newest 6 published items, 8 s each, tap a dot to jump). Directory rows get MSG and PAY links |
-| `msg.html` | F2 | Logged in | **Inbox**: one line per conversation with unread counts, open a channel by handle or game ID, threaded chat. Broadcasts from XL arrive as NODE BROADCAST |
-| `wallet.html` | F3 | Logged in | **Credits**: balance, two-step transfer by handle or game ID, ledger of every movement |
+| `msg.html` | F2 | Logged in | **Inbox**: one line per conversation with unread counts, open a channel by handle or ID-number, threaded chat. Broadcasts from XL arrive as NODE BROADCAST |
+| `wallet.html` | F3 | Logged in | **Credits**: balance, two-step transfer by handle or ID-number, ledger of every movement |
 | `news.html` | F4 | Logged in | News archive and full articles. **Publisher** and XL also get NEW ITEM, EDIT, drafts and PURGE |
 | `xl.html` | F7 | XL only | **Broadcast** to everyone or one role, **mint / take** credits per account, global ledger, and **intercept** (every private message, with WIPE) |
 | `control.html` | F6 | XL, Admin | Role table now has a PUBLISHER column |
@@ -80,9 +80,9 @@ It is safe to run again, and it adds a little test content when the 02 test acco
 
 | Page | Who | What it does |
 | --- | --- | --- |
-| `profile.html?u=rook` | Logged in | **Citizen ID**: handle, game ID, registration date, public note, MSG and PAY. No `u` = your own card. Directory handles on home, and the ID button in a chat, open it. Security and XL also see OPEN SECURITY FILE with the current status |
+| `profile.html?u=rook` | Logged in | **Citizen ID**: handle, ID-number, registration date, public note, MSG and PAY. No `u` = your own card. Directory handles on home, and the ID button in a chat, open it. Security and XL also see OPEN SECURITY FILE with the current status |
 | `dossier.html?u=rook` | Security, XL | **Security file** (red skin): wanted status with who set it and why, field notes every Security officer reads and writes, case files at your clearance, and a log of every status change |
-| `security.html` | Security, XL | Now has a **WANTED LIST** (everyone flagged, highest first) and OPEN FILE by handle or game ID |
+| `security.html` | Security, XL | Now has a **WANTED LIST** (everyone flagged, highest first) and OPEN FILE by handle or ID-number |
 
 **Wanted levels** (GUESS, names live in `AT.WANTED` in `js/app.js`):
 
@@ -151,11 +151,11 @@ everyone else sees none.
 
 ## Guesses to confirm (open questions in the brief)
 
-- Game ID format `AT-0000`, assigned automatically.
+- ID-number format `AT-0000`, assigned automatically.
 - Security levels 1 Basic, 2 Agent, 3 Officer; a higher level sees everything a lower one does.
 - Only XL (not Admin) reads case files.
 - Anyone logged in posts on the notice board; the author, XL and Admin can remove posts.
-- Players can edit only their public note; handle and game ID are staff-only.
+- Players can edit only their public note; handle and ID-number are staff-only.
 - Admin sees players' emails, the same as XL.
 - Roles so far: XL, Admin, Citizen, Security, Publisher. Visitor, Breacher and Medical come later.
 
@@ -193,3 +193,26 @@ No CDN or framework; nothing is fetched from third parties except your Supabase 
 ## Licences
 
 `vendor/supabase-2.120.0.js` is supabase-js (MIT). `fonts/vt323-latin-400-normal.woff2` is VT323 (SIL OFL) via Fontsource.
+
+## NET search, uploads and the HACKER role
+
+Run `supabase/08_net_hackers.sql` once in the SQL editor (after 01-07). Safe to run again.
+
+| Page | Key | Who | What it does |
+| --- | --- | --- | --- |
+| `net.html` | F8 | Logged in | **NET search** over `.txt` files by keyword, title word or exact address. There is no public index. **MY FILES** lists only your own uploads; UPLOAD / NEW FILE takes a `.txt` file (or typed text), keywords, an optional soft password + hint, an ICE level, HIDDEN, and one picture cropped 4:3 with the CRT / DITHER filter. Owners get BREACH ALERTS (when, not who). XL also sees the full **NET INDEX** with passwords and the **INTRUSION LOG** |
+| `hack.html` | F9 | Hackers, XL | **Intrusion suite**: CRACK a file's password ICE, BREACH a directory (list it), TRACE a user ID |
+| `control.html` | F6 | XL, Admin | New HACKER column with a level picker |
+
+**Hacker levels** (GUESS names in `AT.HACK_LEVELS`): 1 SCRIPTER cracks ICE 1 and traces identity, roles and credits;
+2 BREAKER also cracks ICE 2, breaches directories and sees wanted status + NET files on a trace; 3 GHOST cracks
+everything, sees HIDDEN files in a breach and the last 8 messages on a trace. XL and Admin accounts cannot be traced.
+Every hack is logged.
+
+**Batch import from GitHub.** Every `.txt` in `net/` is copied into the NET by `.github/workflows/net-import.yml`
+on each push to `main` (format and samples in `net/README.md`; `DRY_RUN=1 node tools/net-sync.cjs` previews it).
+It needs one repository secret: **Settings > Secrets and variables > Actions > New repository secret**, name
+`SUPABASE_SECRET_KEY`, value = the Supabase **secret** key (Project Settings > API Keys; or the legacy
+`service_role` key). Never put that key in a file. This repository is public, so files in `net/` can be read on GitHub.
+
+`profiles.game_id` keeps its database name; the site shows it as **ID-NUMBER** everywhere.
