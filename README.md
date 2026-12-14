@@ -105,6 +105,20 @@ everything. Flags change only through `set_flag()`, which records who, when and 
 - A note can be purged by its author, any Officer, or XL. Admin gets no access to Security files.
 - The wanted status is not shown to the public or to the person.
 
+## Portraits
+
+Run `supabase/07_portraits.sql` once in the SQL editor (after 01). It adds `profiles.portrait_v`, a public
+Storage bucket `portraits` (JPEG only, 300 KB max) and rules so each player can only write `<their id>.jpg`;
+XL and Admin can replace or remove anyone's.
+
+- On their Citizen ID (`profile.html`), a player taps **ADD / CHANGE PORTRAIT**, picks a photo, drags and zooms it
+  inside a 4:5 frame and picks a filter: **CRT** (amber ramp, scanlines, grain, vignette) or **DITHER**
+  (four amber tones, ordered dither). `js/portrait.js` does this on the phone; only the filtered
+  240x300 JPEG (about 15-30 KB) is uploaded, never the original photo.
+- Portraits show on the Citizen ID and in the Security file, where the red skin tints them red.
+- Guesses: public-read bucket (links hold the random account id, so they can't be guessed or listed);
+  players can upload any picture through the API if they try, the filter is not enforced server side.
+
 ## Accounts and email
 
 - Players register with a **real email**, which they must confirm before they can jack in.

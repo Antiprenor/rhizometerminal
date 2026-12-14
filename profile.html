@@ -11,6 +11,7 @@
 <script src="vendor/supabase-2.120.0.js" defer></script>
 <script src="js/config.js" defer></script>
 <script src="js/app.js" defer></script>
+<script src="js/portrait.js" defer></script>
 </head>
 <body>
 <main class="wrap"><p class="muted loading">Establishing connection</p></main>
@@ -28,7 +29,7 @@ addEventListener("DOMContentLoaded", async () => {
   const want = (new URLSearchParams(location.search).get("u") || me.profile.handle).trim();
   const key = want.replace(/[^A-Za-z0-9_-]/g, "");
   const { data: p, error } = key
-    ? await sb.from("profiles").select("id, handle, game_id, bio, created_at")
+    ? await sb.from("profiles").select("id, handle, game_id, bio, created_at, portrait_v")
         .or(`handle.eq.${key.toLowerCase()},game_id.eq.${key.toUpperCase()}`).maybeSingle()
     : { data: null };
 
@@ -48,15 +49,17 @@ addEventListener("DOMContentLoaded", async () => {
   } else {
     const self = p.id === me.uid;
     const secView = (me.has("security") && !self) || me.has("xl");
+    const canEdit = self || me.has("xl") || me.has("admin");
     main.innerHTML = `
       <section class="panel idcard">
         <h2>// CITIZEN ID</h2>
         <div class="idcard-body">
-          <div class="idcard-chip" aria-hidden="true">${esc(p.handle.slice(0, 2).toUpperCase())}</div>
+          <div class="idcard-photo" id="photo">${AT.portrait.img(p)}</div>
           <div class="idcard-text">
             <h1>${esc(p.handle.toUpperCase())}</h1>
             <p class="kv"><span>GAME ID</span><span class="dots"></span><span>${esc(p.game_id)}</span></p>
-            <p class="kv"><span>REGISTERED</span><span class="dots"></span><span>${new Date(p.created_at).toLocaleDateString()}</span></p>
+            <p class="kv"><span>ISSUED</span><span class="dots"></span><span>${new Date(p.created_at).toLocaleDateString()}</span></p>
+            ${canEdit ? `<p><button type="button" class="small" id="setphoto">${p.portrait_v ? "CHANGE" : "ADD"} PORTRAIT</button></p>` : ""}
           </div>
         </div>
         <label>PUBLIC NOTE</label>
@@ -74,6 +77,15 @@ addEventListener("DOMContentLoaded", async () => {
         <p><a class="btn danger-btn" href="dossier.html?u=${encodeURIComponent(p.handle)}">OPEN SECURITY FILE</a>
           <span id="flag"></span></p>
       </section>` : ""}` + lookup;
+
+    if (canEdit) {
+      const open = () => AT.portrait.editor(p, () => {
+        document.getElementById("photo").innerHTML = AT.portrait.img(p);
+        document.getElementById("setphoto").textContent = p.portrait_v ? "CHANGE PORTRAIT" : "ADD PORTRAIT";
+      });
+      document.getElementById("setphoto").onclick = open;
+      if (self && !p.portrait_v) document.getElementById("photo").onclick = open;
+    }
 
     if (secView) {
       const { data: f } = await sb.from("security_flags").select("level").eq("subject_id", p.id).maybeSingle();
