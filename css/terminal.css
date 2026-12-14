@@ -639,3 +639,44 @@ body:not(.fx-full) .rotator .story.swap { animation: none; }
 .crbox { margin-top: 0.5rem; border: 1px solid var(--amber-faint); padding: 0.2rem 0.6rem; }
 .crbox summary { cursor: pointer; color: var(--amber-dim); letter-spacing: 0.08em; font-size: 0.95rem; }
 .crbox[open] summary { color: var(--accent); }
+
+/* ---------- 10. Citizen ID and Security files ---------- */
+.idcard-body { display: flex; gap: 0.9rem; align-items: center; }
+.idcard-chip {
+  flex: none; width: 4.2rem; height: 5rem;
+  display: grid; place-items: center;
+  font-size: 2rem; letter-spacing: 0.05em;
+  border: 1px solid var(--amber);
+  background: repeating-linear-gradient(0deg, var(--amber-ghost) 0 2px, transparent 2px 5px);
+  box-shadow: inset 0 0 14px rgba(var(--amber-rgb), 0.2);
+}
+.idcard-text { flex: 1; min-width: 0; }
+.idcard-text h1 { margin: 0 0 0.2rem; overflow-wrap: anywhere; }
+.idcard-note { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 0; }
+.btn.danger-btn { border-color: var(--red); color: var(--red); background: rgba(255, 74, 61, 0.08); }
+.btn.danger-btn:hover { background: var(--red); color: var(--bg); }
+.compose input { flex: 1; min-width: 0; }
+.compose button { flex: none; }
+
+/* Wanted levels: 0 clear (green), 1 record (amber), 2 interest (yellow), 3-4 red; 4 blinks. */
+.wanted-status { display: flex; gap: 0.8rem; align-items: center; padding: 0.5rem 0.6rem; border: 1px solid var(--amber-faint); }
+.wanted-status b { font-weight: normal; letter-spacing: 0.1em; }
+.wanted-code { font-size: 2.6rem; line-height: 1; padding: 0.1rem 0.5rem; border: 2px solid currentColor; flex: none; }
+.wanted-status.w0 { color: var(--green); border-color: var(--green); }
+.wanted-status.w2 { color: var(--yellow); border-color: var(--yellow); }
+.wanted-status.w3, .wanted-status.w4 { color: var(--red); border-color: var(--red); box-shadow: 0 0 14px rgba(255, 74, 61, 0.3); }
+.wanted-status.w4 .wanted-code { background: var(--red); color: var(--bg); text-shadow: none; animation: blink 1.2s steps(1) infinite; }
+body.fx-low .wanted-status.w4 .wanted-code, body.fx-off .wanted-status.w4 .wanted-code { animation: none; }
+.wanted-status .muted { color: var(--amber-dim); }
+.wanted-pick { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+.wanted-pick button { flex: 1; min-width: 3.6rem; }
+.wanted-pick .w0 { border-color: var(--green); color: var(--green); }
+.wanted-pick .w2 { border-color: var(--yellow); color: var(--yellow); }
+.wanted-pick .w3, .wanted-pick .w4 { border-color: var(--red); color: var(--red); }
+.wanted-pick button[aria-checked="true"] { color: var(--bg); background: var(--amber); text-shadow: none; }
+.wanted-pick .w0[aria-checked="true"] { background: var(--green); }
+.wanted-pick .w2[aria-checked="true"] { background: var(--yellow); }
+.wanted-pick .w3[aria-checked="true"], .wanted-pick .w4[aria-checked="true"] { background: var(--red); }
+.tag.wanted.w4 { background: var(--red); color: var(--bg); text-shadow: none; }
+.note-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.wanted-status > div:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }

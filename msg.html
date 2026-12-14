@@ -93,7 +93,7 @@ addEventListener("DOMContentLoaded", async () => {
       <section class="panel">
         <h2>// CHANNEL: ${esc(node ? "NODE BROADCAST" : other.handle.toUpperCase())}</h2>
         <p class="actions"><a class="btn" href="msg.html">INBOX</a>
-          ${node ? "" : `<span class="muted">${esc(other.game_id)}</span>`}</p>
+          ${node ? "" : `<a class="btn" href="profile.html?u=${encodeURIComponent(other.handle)}">ID</a> <span class="muted">${esc(other.game_id)}</span>`}</p>
         <div class="chat" id="chat" aria-live="polite"></div>
         ${node ? '<p class="notice-line">One-way channel. Replies are not accepted.</p>' : `
         <form id="say" class="compose" autocomplete="off">

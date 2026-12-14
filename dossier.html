@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0600">
+<meta name="robots" content="noindex">
+<title>AetherTech // Security file</title>
+<link rel="preload" href="fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/terminal.css">
+<script src="vendor/supabase-2.120.0.js" defer></script>
+<script src="js/config.js" defer></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<main class="wrap"><p class="muted loading">Establishing connection</p></main>
+
+<template id="tpl">
+  <div class="watermark" aria-hidden="true">RESTRICTED</div>
+  <div class="banner"><span>&#9650; SECURITY FILE</span><span>SUBJECT IS NOT NOTIFIED</span></div>
+
+  <section class="panel">
+    <h2>// SUBJECT</h2>
+    <h1 id="h"></h1>
+    <p class="kv"><span>GAME ID</span><span class="dots"></span><span id="gid"></span></p>
+    <p class="kv"><span>PUBLIC NOTE</span><span class="dots"></span><span id="bio" class="muted"></span></p>
+    <p><a class="btn" id="pub">PUBLIC ID</a> <a class="btn" id="msg">MSG</a></p>
+  </section>
+
+  <section class="panel">
+    <h2>// WANTED STATUS</h2>
+    <div id="status" class="wanted-status"></div>
+    <form id="flagform">
+      <label>SET STATUS</label>
+      <div class="wanted-pick" id="pick" role="radiogroup" aria-label="Wanted level"></div>
+      <p class="muted" id="cap" style="font-size:.85rem"></p>
+      <label for="reason">REASON</label>
+      <input id="reason" maxlength="280" autocomplete="off">
+      <p><button type="submit" id="setbtn">SET STATUS</button> <span id="flagmsg" role="status"></span></p>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>// FIELD NOTES</h2>
+    <form id="noteform">
+      <label for="note">ADD NOTE <span class="muted">(every Security officer reads these)</span></label>
+      <textarea id="note" rows="3" maxlength="2000" required></textarea>
+      <p><button type="submit" class="small">LOG NOTE</button> <span id="notemsg" role="status"></span></p>
+    </form>
+    <ul class="plain" id="notes"><li class="muted loading">Decrypting</li></ul>
+  </section>
+
+  <section class="panel">
+    <h2>// CASE FILES <span class="muted" id="clr"></span></h2>
+    <ul class="plain" id="cases"></ul>
+  </section>
+
+  <section class="panel">
+    <h2>// STATUS LOG</h2>
+    <ul class="plain" id="log"></ul>
+  </section>
+</template>
+
+<script>
+// Security view of a citizen: dossier.html?u=<handle or game ID>.
+// Notes, wanted status and case files are locked in the database (06_profiles_security.sql):
+// only Security and XL can read them, and never about themselves.
+addEventListener("DOMContentLoaded", async () => {
+  const me = await AT.guard("dossier.html");
+  if (!me) return;
+  const { sb, esc, WANTED } = AT;
+  const main = document.querySelector("main");
+
+  if (!me.has("security") && !me.has("xl")) {
+    AT.deny("Security credentials required.");
+    return;
+  }
+
+  const want = (new URLSearchParams(location.search).get("u") || "").trim();
+  const key = want.replace(/[^A-Za-z0-9_-]/g, "");
+  const { data: p } = key
+    ? await sb.from("profiles").select("id, handle, game_id, bio")
+        .or(`handle.eq.${key.toLowerCase()},game_id.eq.${key.toUpperCase()}`).maybeSingle()
+    : { data: null };
+  if (!p) {
+    main.innerHTML = `<section class="panel"><h2>// SECURITY FILE</h2><p class="alert">NO CITIZEN MATCHES ${esc(want.toUpperCase() || "?")}</p>
+      <p><a class="btn" href="security.html">BACK TO SECURITY</a></p></section>`;
+    return;
+  }
+  if (p.id === me.uid && !me.has("xl")) {
+    AT.deny("Your own file is sealed to you.");
+    return;
+  }
+
+  main.replaceChildren(document.getElementById("tpl").content.cloneNode(true));
+  document.getElementById("h").textContent = p.handle.toUpperCase();
+  document.getElementById("gid").textContent = p.game_id;
+  document.getElementById("bio").textContent = p.bio || "none";
+  document.getElementById("pub").href = "profile.html?u=" + encodeURIComponent(p.handle);
+  document.getElementById("msg").href = "msg.html?with=" + encodeURIComponent(p.handle);
+  document.title = "AetherTech // File " + p.handle;
+
+  // Same caps as max_flag() in the database: Basic up to 2, Agent up to 3, Officer and XL 4.
+  const cap = me.has("xl") ? 4 : Math.min(me.secLevel + 1, 4);
+  const when = (t) => new Date(t).toLocaleString();
+  let current = 0;
+  let picked = 0;
+
+  function drawPick() {
+    document.getElementById("pick").innerHTML = [0, 1, 2, 3, 4].map((l) => {
+      const w = WANTED[l];
+      const locked = Math.max(l, current) > cap;
+      return `<button type="button" class="small w${l}" role="radio" data-l="${l}" aria-checked="${l === picked}"
+        ${locked ? "disabled" : ""} title="${esc(w.desc)}">${w.code}</button>`;
+    }).join("");
+    document.querySelectorAll("#pick [data-l]").forEach((b) => b.onclick = () => {
+      picked = Number(b.dataset.l);
+      drawPick();
+      const w = WANTED[picked];
+      document.getElementById("cap").textContent = `${w.code} ${w.label}: ${w.desc}`;
+    });
+    document.getElementById("setbtn").disabled = current > cap;
+  }
+
+  async function loadFlag() {
+    const [{ data: f }, { data: log }] = await Promise.all([
+      sb.from("security_flags").select("level, reason, set_at, by:profiles!security_flags_set_by_fkey(handle)")
+        .eq("subject_id", p.id).maybeSingle(),
+      sb.from("flag_history").select("old_level, new_level, reason, set_at, by:profiles!flag_history_set_by_fkey(handle)")
+        .eq("subject_id", p.id).order("set_at", { ascending: false }).limit(30),
+    ]);
+    current = f?.level || 0;
+    picked = current;
+    const w = WANTED[current];
+    const box = document.getElementById("status");
+    box.className = "wanted-status w" + current;
+    box.innerHTML = `
+      <div class="wanted-code">${w.code}</div>
+      <div><b>${esc(w.label)}</b><br><span class="muted">${esc(w.desc)}</span>
+      ${f ? `<br>${esc(f.reason) || '<span class="muted">No reason given.</span>'}
+             <br><span class="muted">set by ${esc(f.by?.handle || "?")}, ${when(f.set_at)}</span>` : ""}</div>`;
+    document.getElementById("cap").textContent = current > cap
+      ? `Status above your clearance. Only a higher rank can change it.`
+      : `Your clearance sets up to ${WANTED[cap].code} ${WANTED[cap].label}.`;
+    drawPick();
+
+    document.getElementById("log").innerHTML = (log || []).map((h) => `
+      <li><span class="muted">${when(h.set_at)} // ${esc(h.by?.handle || "?")}</span><br>
+        ${AT.wantedTag(h.old_level, true)} &gt; ${AT.wantedTag(h.new_level, true)}
+        ${h.reason ? `<br>${esc(h.reason)}` : ""}</li>`).join("") || '<li class="muted">No status changes on file.</li>';
+  }
+
+  document.getElementById("flagform").onsubmit = async (e) => {
+    e.preventDefault();
+    const m = document.getElementById("flagmsg");
+    if (picked === current) { m.className = "muted"; m.textContent = "NO CHANGE"; return; }
+    const { error } = await sb.rpc("set_flag", {
+      p_subject: p.id, p_level: picked, p_reason: document.getElementById("reason").value.trim(),
+    });
+    m.className = error ? "alert" : "ok";
+    m.textContent = error ? AT.dbError(error) : "STATUS FILED";
+    if (!error) { document.getElementById("reason").value = ""; loadFlag(); }
+  };
+
+  async function loadNotes() {
+    const { data, error } = await sb.from("security_notes")
+      .select("id, body, created_at, author_id, by:profiles!security_notes_author_id_fkey(handle)")
+      .eq("subject_id", p.id).order("created_at", { ascending: false });
+    const ul = document.getElementById("notes");
+    if (error) { ul.innerHTML = `<li class="alert">${esc(AT.dbError(error))}</li>`; return; }
+    const canPurge = (n) => n.author_id === me.uid || me.has("xl") || me.secLevel >= 3;
+    ul.innerHTML = data.map((n) => `
+      <li><span class="muted">&gt; ${esc(n.by?.handle || "?")} @ ${when(n.created_at)}</span>
+        ${canPurge(n) ? `<button class="small" data-del="${n.id}">PURGE</button>` : ""}<br>
+        <span class="note-body">${esc(n.body)}</span></li>`).join("") || '<li class="muted">No notes on file.</li>';
+    ul.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => {
+      if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "CONFIRM PURGE"; return; }
+      await sb.from("security_notes").delete().eq("id", b.dataset.del);
+      loadNotes();
+    });
+  }
+
+  document.getElementById("noteform").onsubmit = async (e) => {
+    e.preventDefault();
+    const note = document.getElementById("note");
+    const { error } = await sb.from("security_notes").insert({ subject_id: p.id, body: note.value.trim() });
+    const m = document.getElementById("notemsg");
+    m.className = error ? "alert" : "ok";
+    m.textContent = error ? AT.dbError(error) : "LOGGED";
+    if (!error) { note.value = ""; loadNotes(); }
+  };
+
+  async function loadCases() {
+    document.getElementById("clr").textContent = me.has("xl") ? "(XL / ALL)" : `(CLEARANCE ${me.secLevel} ${AT.SEC_LEVELS[me.secLevel]})`;
+    const { data } = await sb.from("case_files")
+      .select("clearance, title, body, created_at, author:profiles!case_files_created_by_fkey(handle)")
+      .eq("subject_id", p.id).order("created_at", { ascending: false });
+    document.getElementById("cases").innerHTML = (data || []).map((c) => `
+      <li><span class="tag ${c.clearance === 3 ? "alert" : ""}">LVL ${c.clearance}</span> <b>${esc(c.title)}</b><br>
+        ${esc(c.body)}<br><span class="muted">by ${esc(c.author?.handle || "?")}, ${when(c.created_at)}</span></li>`).join("")
+      || '<li class="muted">No case files at your clearance.</li>';
+  }
+
+  loadFlag();
+  loadNotes();
+  loadCases();
+});
+</script>
+</body>
+</html>

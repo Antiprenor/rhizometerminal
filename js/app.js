@@ -12,6 +12,14 @@
   // GUESS: the currency's in-world name is not chosen yet (open question in the brief).
   const CURRENCY = "CR";
   const SEC_LEVELS = { 1: "BASIC", 2: "AGENT", 3: "OFFICER" };
+  // Security wanted levels (06_profiles_security.sql). GUESS: in-world names, change freely.
+  const WANTED = {
+    0: { code: "CLR", label: "CLEAR", desc: "No flag.", cls: "ok" },
+    1: { code: "REC", label: "ON RECORD", desc: "Known offences. Not wanted.", cls: "" },
+    2: { code: "POI", label: "PERSON OF INTEREST", desc: "Wanted for questioning.", cls: "warn" },
+    3: { code: "DET", label: "DETAIN", desc: "Wanted for apprehension.", cls: "alert" },
+    4: { code: "PRI", label: "PRIORITY TARGET", desc: "Major wanted. All units.", cls: "alert" },
+  };
 
   function esc(s) {
     return String(s ?? "").replace(/[&<>"']/g, (c) =>
@@ -63,6 +71,13 @@
         return `<span class="tag ${cls}">${esc(label + lvl)}</span>`;
       })
       .join("");
+  }
+
+  // "[DET] DETAIN" tag for a wanted level; empty for 0 unless showClear.
+  function wantedTag(level, showClear = false) {
+    const w = WANTED[level || 0];
+    if (!level && !showClear) return "";
+    return `<span class="tag wanted w${level || 0} ${w.cls}" title="${esc(w.desc)}">${w.code} ${esc(w.label)}</span>`;
   }
 
   // ---------- Screen effects ----------
@@ -123,6 +138,9 @@
       show: (me) => me.has("xl") || me.has("admin") },
     { href: "xl.html", key: "F7", label: "XL", path: "/xl/panel", skin: "control",
       show: (me) => me.has("xl") },
+    // Pages without a dock key: they still get their path and skin.
+    { href: "profile.html", key: "", label: "", path: "/id", show: () => false },
+    { href: "dossier.html", key: "", label: "", path: "/sec/dossier", skin: "security", show: () => false },
   ];
   const addNav = (entry) => NAV.push(entry);
 
@@ -397,6 +415,8 @@
       AT_ACCESS_DENIED: "ACCESS DENIED.",
       AT_REQUEST_CLOSED: "REQUEST ALREADY CLOSED.",
       AT_TOO_MANY_REQUESTS: "TOO MANY OPEN REQUESTS to this person.",
+      AT_CLEARANCE: "CLEARANCE TOO LOW for that wanted level.",
+      AT_BAD_LEVEL: "INVALID WANTED LEVEL.",
     };
     const k = Object.keys(known).find((x) => m.includes(x));
     if (k) return known[k];
@@ -435,7 +455,7 @@
 
   window.AT = {
     sb, configured, initialHash, esc, jackIn, pageUrl, disconnect, whoami, guard, deny, roleTags,
-    applyFx, fxLevel, wait, powerOff, status, NAV, addNav, SEC_LEVELS,
+    applyFx, fxLevel, wait, powerOff, status, NAV, addNav, SEC_LEVELS, WANTED, wantedTag,
     CURRENCY, on, refresh, toast, ago, cr, dbError,
     GLITCH_RATE: 1, // 0.5 = calmer, 2 = twice as often. Later set by the XL panel.
   };
