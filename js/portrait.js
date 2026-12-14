@@ -1,8 +1,10 @@
-// AetherTech terminal: citizen portraits (07_portraits.sql).
+// Rhizome-terminal: citizen portraits (07_portraits.sql).
 // Players pick a photo, pan and zoom it inside a 4:5 frame, and the browser runs it
 // through an amber CRT filter. Only the small filtered JPEG is uploaded.
 //   AT.portrait.img(profile, cls)   <img> for a profile, or an initials chip if none
 //   AT.portrait.editor(profile, onDone)   opens the upload sheet for that profile
+//   AT.portrait.capture(opts)   the same crop + filter sheet for any picture (NET files use it):
+//     { w, h, title, removable, save: async (blob) => {}, remove: async () => {} }
 (function () {
   const W = 240, H = 300;              // stored size, 4:5 like an ID card photo
   const BUCKET = "portraits";
@@ -31,6 +33,7 @@
 
   // Turns the cropped colour picture on ctx into the terminal look, in place.
   function filter(ctx, style) {
+    const W = ctx.canvas.width, H = ctx.canvas.height;
     const img = ctx.getImageData(0, 0, W, H);
     const d = img.data;
     const n = W * H;
@@ -107,8 +110,8 @@
       : `<div class="portrait portrait-none ${cls}" aria-hidden="true">${initials}</div>`;
   }
 
-  // Upload sheet. onDone(newVersion) runs after a save or removal.
-  function editor(profile, onDone) {
+  // Crop + filter sheet. save(blob) gets the filtered JPEG; throw to show an error.
+  function capture({ w: W = 240, h: H = 300, title = "PORTRAIT CAPTURE", removable = false, save, remove }) {
     document.querySelector(".sheet")?.remove();
     document.querySelector(".sheet-backdrop")?.remove();
     const back = document.createElement("div");
@@ -116,10 +119,10 @@
     const sheet = document.createElement("section");
     sheet.className = "panel sheet portrait-sheet";
     sheet.setAttribute("role", "dialog");
-    sheet.setAttribute("aria-label", "Portrait");
+    sheet.setAttribute("aria-label", title);
     sheet.innerHTML = `
-      <h2>// PORTRAIT CAPTURE</h2>
-      <div class="pe-frame"><canvas width="${W}" height="${H}" aria-label="Portrait preview"></canvas>
+      <h2>// ${AT.esc(title)}</h2>
+      <div class="pe-frame" style="aspect-ratio:${W} / ${H};${W > H ? "width:min(22rem,80vw)" : ""}"><canvas width="${W}" height="${H}" aria-label="Preview"></canvas>
         <p class="pe-empty muted">NO SIGNAL<br>Select an image</p></div>
       <p class="pe-row">
         <label class="btn pe-pick">SELECT IMAGE<input type="file" accept="image/*" class="sr-only"></label>
@@ -136,7 +139,7 @@
       <p class="pe-row">
         <button type="button" id="pe-save" disabled>UPLOAD</button>
         <button type="button" id="pe-cancel">CANCEL</button>
-        ${profile.portrait_v ? '<button type="button" class="danger" id="pe-del">REMOVE</button>' : ""}
+        ${removable ? '<button type="button" class="danger" id="pe-del">REMOVE</button>' : ""}
       </p>
       <p id="pe-msg" role="status"></p>`;
     document.body.append(back, sheet);
@@ -223,33 +226,44 @@
       redraw();
     }, { passive: false });
 
-    async function bump(v) {
-      const { error } = await AT.sb.from("profiles").update({ portrait_v: v }).eq("id", profile.id);
-      if (error) throw error;
-      profile.portrait_v = v;
-      close();
-      onDone?.(v);
-    }
-
     sheet.querySelector("#pe-save").onclick = async () => {
       draw();
       msg.className = "muted"; msg.textContent = "TRANSMITTING";
       const blob = await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", QUALITY));
-      const { error } = await AT.sb.storage.from(BUCKET)
-        .upload(profile.id + ".jpg", blob, { upsert: true, contentType: "image/jpeg", cacheControl: "31536000" });
-      if (error) { msg.className = "alert"; msg.textContent = AT.dbError(error); return; }
-      // Seconds since 1970: always new, so phones never show a cached older picture.
-      try { await bump(Math.max(Math.floor(Date.now() / 1000), (profile.portrait_v || 0) + 1)); }
+      try { await save(blob); close(); }
       catch (err) { msg.className = "alert"; msg.textContent = AT.dbError(err); }
     };
 
     sheet.querySelector("#pe-del")?.addEventListener("click", async (e) => {
       if (e.target.dataset.armed !== "1") { e.target.dataset.armed = "1"; e.target.textContent = "CONFIRM REMOVE"; return; }
-      await AT.sb.storage.from(BUCKET).remove([profile.id + ".jpg"]);
-      try { await bump(0); }
+      try { await remove(); close(); }
       catch (err) { msg.className = "alert"; msg.textContent = AT.dbError(err); }
     });
   }
 
-  window.AT.portrait = { img, url, editor, filter, W, H };
+  // Portrait upload sheet. onDone(newVersion) runs after a save or removal.
+  function editor(profile, onDone) {
+    async function bump(v) {
+      const { error } = await AT.sb.from("profiles").update({ portrait_v: v }).eq("id", profile.id);
+      if (error) throw error;
+      profile.portrait_v = v;
+      onDone?.(v);
+    }
+    capture({
+      w: W, h: H, title: "PORTRAIT CAPTURE", removable: !!profile.portrait_v,
+      async save(blob) {
+        const { error } = await AT.sb.storage.from(BUCKET)
+          .upload(profile.id + ".jpg", blob, { upsert: true, contentType: "image/jpeg", cacheControl: "31536000" });
+        if (error) throw error;
+        // Seconds since 1970: always new, so phones never show a cached older picture.
+        await bump(Math.max(Math.floor(Date.now() / 1000), (profile.portrait_v || 0) + 1));
+      },
+      async remove() {
+        await AT.sb.storage.from(BUCKET).remove([profile.id + ".jpg"]);
+        await bump(0);
+      },
+    });
+  }
+
+  window.AT.portrait = { img, url, editor, capture, filter, W, H };
 })();

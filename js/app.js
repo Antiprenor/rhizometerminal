@@ -1,4 +1,4 @@
-// AetherTech terminal: shared helpers for every page.
+// Rhizome-terminal: shared helpers for every page.
 (function () {
   const cfg = window.AT_CONFIG;
   // Email links (confirm, reset) arrive with tokens in the hash; remember it before Supabase clears it.
@@ -13,10 +13,14 @@
     ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY)
     : null;
 
-  const ROLE_LABELS = { xl: "XL", admin: "ADMIN", citizen: "CITIZEN", security: "SECURITY", publisher: "PUBLISHER" };
+  const ROLE_LABELS = { xl: "XL", admin: "ADMIN", citizen: "CITIZEN", security: "SECURITY", publisher: "PUBLISHER", hacker: "HACKER" };
   // GUESS: the currency's in-world name is not chosen yet (open question in the brief).
   const CURRENCY = "CR";
   const SEC_LEVELS = { 1: "BASIC", 2: "AGENT", 3: "OFFICER" };
+  // HACKER levels (08_net_hackers.sql). GUESS: in-world names, change freely.
+  //   1 cracks level 1 files and traces IDs, 2 also breaches directories and sees
+  //   wanted status + NET files on a trace, 3 cracks anything, sees hidden files and messages.
+  const HACK_LEVELS = { 1: "SCRIPTER", 2: "BREAKER", 3: "GHOST" };
   // Security wanted levels (06_profiles_security.sql). GUESS: in-world names, change freely.
   const WANTED = {
     0: { code: "CLR", label: "CLEAR", desc: "No flag.", cls: "ok" },
@@ -64,15 +68,16 @@
     ]);
     const has = (r) => (roles || []).some((x) => x.role === r);
     const secLevel = (roles || []).find((x) => x.role === "security")?.level || 0;
-    return { uid, profile, roles: roles || [], has, secLevel };
+    const hackLevel = has("xl") ? 3 : (roles || []).find((x) => x.role === "hacker")?.level || 0;
+    return { uid, profile, roles: roles || [], has, secLevel, hackLevel };
   }
 
   function roleTags(roles) {
     return roles
       .map((r) => {
         const label = ROLE_LABELS[r.role] || r.role.toUpperCase();
-        const lvl = r.role === "security" ? ":" + SEC_LEVELS[r.level] : "";
-        const cls = r.role === "xl" ? "warn" : r.role === "security" ? "alert" : "";
+        const lvl = r.role === "security" ? ":" + SEC_LEVELS[r.level] : r.role === "hacker" ? ":" + HACK_LEVELS[r.level] : "";
+        const cls = r.role === "xl" ? "warn" : r.role === "security" ? "alert" : r.role === "hacker" ? "ok" : "";
         return `<span class="tag ${cls}">${esc(label + lvl)}</span>`;
       })
       .join("");
@@ -144,6 +149,9 @@
       show: (me) => me.has("xl") || me.has("admin") },
     { href: "xl.html", key: "F7", label: "XL", path: "/xl/panel", skin: "control",
       show: (me) => me.has("xl") },
+    { href: "net.html", key: "F8", label: "NET", path: "/net", show: () => true },
+    { href: "hack.html", key: "F9", label: "HACK", path: "/ice/breach", skin: "hack",
+      show: (me) => me.hackLevel > 0 },
     // Pages without a dock key: they still get their path and skin.
     { href: "profile.html", key: "", label: "", path: "/id", show: () => false },
     { href: "dossier.html", key: "", label: "", path: "/sec/dossier", skin: "security", show: () => false },
@@ -205,7 +213,7 @@
     const top = document.createElement("header");
     top.className = "status";
     top.innerHTML = `
-      <span class="node">&#9670; <b>AETHERTECH</b></span>
+      <span class="node">&#9670; <b>RHIZOME</b></span>
       <span class="item" title="Signal"><span class="signal" aria-label="signal"><i></i><i></i><i></i><i></i></span><span class="nocarrier">NO CARRIER</span></span>
       <span class="spacer"></span>
       <a class="item credits" href="wallet.html" title="Credits"><span class="lbl">${CURRENCY}</span><span class="val">----</span></a>
@@ -215,11 +223,11 @@
     status.el = top;
     runSignal(top.querySelector(".signal"));
 
-    // Page header: NODE://AETHERTECH/home  handle
+    // Page header: NODE://RHIZOME/home  handle
     const main = document.querySelector("main");
     const head = document.createElement("div");
     head.className = "pagehead";
-    head.innerHTML = `<span class="path">NODE://AETHERTECH${esc(page?.path || "")}</span><span class="rule"></span><span>${esc(me.profile?.handle || "?")}</span>`;
+    head.innerHTML = `<span class="path">NODE://RHIZOME${esc(page?.path || "")}</span><span class="rule"></span><span>${esc(me.profile?.handle || "?")}</span>`;
     main.before(head);
     head.classList.add("wrap");
 
@@ -277,7 +285,7 @@
     sheet.innerHTML = `
       <h2>// SYS</h2>
       <p class="kv"><span>USER</span><span class="dots"></span><span>${esc(me.profile?.handle || "?")}</span></p>
-      <p class="kv"><span>GAME ID</span><span class="dots"></span><span>${esc(me.profile?.game_id || "")}</span></p>
+      <p class="kv"><span>ID-NUMBER</span><span class="dots"></span><span>${esc(me.profile?.game_id || "")}</span></p>
       <div>${roleTags(me.roles)}</div>
       <label>SCREEN EFFECTS</label>
       <div class="fx-pick">
@@ -431,7 +439,7 @@
   function dbError(error) {
     const m = error?.message || "";
     const known = {
-      AT_NO_SUCH_ACCOUNT: "UNKNOWN RECIPIENT: no handle or game ID matches.",
+      AT_NO_SUCH_ACCOUNT: "UNKNOWN RECIPIENT: no handle or ID-number matches.",
       AT_SELF: "LOOP DETECTED: you cannot send to yourself.",
       AT_BAD_AMOUNT: "INVALID AMOUNT.",
       AT_INSUFFICIENT: "INSUFFICIENT " + CURRENCY + ".",
@@ -440,11 +448,41 @@
       AT_TOO_MANY_REQUESTS: "TOO MANY OPEN REQUESTS to this person.",
       AT_CLEARANCE: "CLEARANCE TOO LOW for that wanted level.",
       AT_BAD_LEVEL: "INVALID WANTED LEVEL.",
+      AT_NO_SUCH_FILE: "404 // NO FILE AT THAT ADDRESS.",
+      AT_BAD_PASSWORD: "WRONG PASSWORD. Attempt logged.",
+      AT_NOT_HACKER: "NO INTRUSION SUITE INSTALLED.",
+      AT_HACK_LEVEL: "ICE TOO STRONG for your hacker level.",
+      AT_ICE: "BLACK ICE: this account cannot be traced.",
+      AT_NET_QUOTA: "STORAGE FULL: 20 files per citizen.",
+      net_files_address_key: "ADDRESS TAKEN: pick another address.",
+      net_files_address_check: "BAD ADDRESS: use letters, numbers, - _ . and / only.",
     };
     const k = Object.keys(known).find((x) => m.includes(x));
     if (k) return known[k];
     if (/row-level security|permission denied/i.test(m)) return "ACCESS DENIED.";
     return "NODE UNREACHABLE: " + m;
+  }
+
+  // Intrusion animation for hacks: scrolling hex and a block meter in `box` for about
+  // `seconds`, then resolves. Shorter with screen effects off. Pure show; the database decides.
+  async function crack(box, seconds, label = "BREACHING") {
+    const fast = fxLevel() === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const total = (fast ? 0.6 : seconds) * 1000;
+    box.innerHTML = `<p class="ok">${esc(label)} ...</p><pre class="crack" aria-hidden="true"></pre><div class="meter"></div>`;
+    const pre = box.querySelector("pre"), meter = box.querySelector(".meter");
+    meter.innerHTML = "<i></i>".repeat(20);
+    const hex = () => Array.from({ length: 6 }, () => Math.floor(Math.random() * 0xffff).toString(16).padStart(4, "0")).join(" ");
+    const verbs = ["PROBE", "SPOOF", "INJECT", "FORK", "DECRYPT", "BYPASS", "TRACE", "PATCH"];
+    const t0 = performance.now();
+    while (performance.now() - t0 < total) {
+      const f = (performance.now() - t0) / total;
+      const lines = pre.textContent.split("\n").slice(-6);
+      lines.push(`${verbs[Math.floor(Math.random() * verbs.length)].padEnd(8)} 0x${hex()}`);
+      pre.textContent = lines.join("\n");
+      meter.querySelectorAll("i").forEach((i, n) => i.classList.toggle("on", n < Math.round(f * 20)));
+      await wait(70);
+    }
+    meter.querySelectorAll("i").forEach((i) => i.classList.add("on"));
   }
 
   function deny(message) {
@@ -478,8 +516,8 @@
 
   window.AT = {
     sb, configured, initialHash, esc, jackIn, pageUrl, disconnect, whoami, guard, deny, roleTags,
-    applyFx, fxLevel, wait, powerOff, status, NAV, addNav, SEC_LEVELS, WANTED, wantedTag,
-    CURRENCY, on, refresh, toast, ago, cr, dbError, embedded,
+    applyFx, fxLevel, wait, powerOff, status, NAV, addNav, SEC_LEVELS, HACK_LEVELS, WANTED, wantedTag,
+    CURRENCY, on, refresh, toast, ago, cr, dbError, embedded, crack,
     GLITCH_RATE: 1, // 0.5 = calmer, 2 = twice as often. Later set by the XL panel.
   };
 })();

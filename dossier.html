@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0600">
 <meta name="robots" content="noindex">
-<title>AetherTech // Security file</title>
+<title>Rhizome-terminal // Security file</title>
 <link rel="preload" href="fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/terminal.css">
 <script src="vendor/supabase-2.120.0.js" defer></script>
@@ -26,7 +26,7 @@
       <div class="idcard-photo" id="photo"></div>
       <div class="idcard-text">
         <h1 id="h"></h1>
-        <p class="kv"><span>GAME ID</span><span class="dots"></span><span id="gid"></span></p>
+        <p class="kv"><span>ID-NUMBER</span><span class="dots"></span><span id="gid"></span></p>
         <p class="kv"><span>NOTE</span><span class="dots"></span><span id="bio" class="muted"></span></p>
       </div>
     </div>
@@ -68,7 +68,7 @@
 </template>
 
 <script>
-// Security view of a citizen: dossier.html?u=<handle or game ID>.
+// Security view of a citizen: dossier.html?u=<handle or ID-number>.
 // Notes, wanted status and case files are locked in the database (06_profiles_security.sql):
 // only Security and XL can read them, and never about themselves.
 addEventListener("DOMContentLoaded", async () => {
@@ -105,7 +105,7 @@ addEventListener("DOMContentLoaded", async () => {
   document.getElementById("bio").textContent = p.bio || "none";
   document.getElementById("pub").href = "profile.html?u=" + encodeURIComponent(p.handle);
   document.getElementById("msg").href = "msg.html?with=" + encodeURIComponent(p.handle);
-  document.title = "AetherTech // File " + p.handle;
+  document.title = "Rhizome-terminal // File " + p.handle;
 
   // Same caps as max_flag() in the database: Basic up to 2, Agent up to 3, Officer and XL 4.
   const cap = me.has("xl") ? 4 : Math.min(me.secLevel + 1, 4);

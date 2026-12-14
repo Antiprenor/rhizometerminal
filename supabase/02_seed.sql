@@ -1,4 +1,4 @@
--- AetherTech terminal: test accounts for the proof of concept
+-- Rhizome-terminal: test accounts for the proof of concept
 -- Run after 01_schema.sql, in the Supabase SQL editor.
 --
 -- Every test account uses the password  jackin-2077  (change or delete these before the event).
@@ -37,7 +37,7 @@ begin
     'email', now(), now(), now()
   );
 
-  return uid;  -- the trigger has already made the profile, game ID and citizen role
+  return uid;  -- the trigger has already made the profile, ID-number and citizen role
 end;
 $$;
 

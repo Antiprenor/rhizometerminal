@@ -1,0 +1,10 @@
+TITLE: GHOST PROTOCOL
+KEYWORDS: ghost
+PASSWORD: rhizome
+HACK: 3
+HIDDEN: yes
+---
+SAMPLE FILE: delete or replace me.
+
+Hidden files never show in search. Only the exact address
+(aether/internal/deep/ghost-protocol) or a level 3 directory breach finds this.

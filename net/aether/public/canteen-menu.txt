@@ -1,0 +1,8 @@
+TITLE: AetherTech canteen // weekly menu
+KEYWORDS: canteen, food, noodles, menu, aethertech
+---
+SAMPLE FILE: delete or replace me.
+
+MON  Synth-noodles, chili oil ........ 5 CR
+TUE  Vat-grown "chicken" ............. 7 CR
+WED  Algae burger .................... 6 CR

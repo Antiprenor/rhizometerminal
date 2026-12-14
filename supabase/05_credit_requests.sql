@@ -1,4 +1,4 @@
--- AetherTech terminal: ask for credits and pay inside a message thread.
+-- Rhizome-terminal: ask for credits and pay inside a message thread.
 -- Run AFTER 03_v1_features.sql, in the Supabase SQL editor. Safe to run more than once.
 --
 -- In a chat a player can:

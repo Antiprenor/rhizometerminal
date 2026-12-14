@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0600">
+<meta name="robots" content="noindex">
+<title>Rhizome-terminal // Intrusion suite</title>
+<link rel="preload" href="fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/terminal.css">
+<script src="vendor/supabase-2.120.0.js" defer></script>
+<script src="js/config.js" defer></script>
+<script src="js/app.js" defer></script>
+<script src="js/portrait.js" defer></script>
+</head>
+<body>
+<main class="wrap"><p class="muted loading">Establishing connection</p></main>
+
+<script>
+// Intrusion suite for the HACKER role (08_net_hackers.sql). What each level can do
+// is decided in the database; this page only asks and shows the answer.
+addEventListener("DOMContentLoaded", async () => {
+  const me = await AT.guard("hack.html");
+  if (!me) return;
+  const { sb, esc } = AT;
+  const main = document.querySelector("main");
+  const lvl = me.hackLevel;
+  if (!lvl) { AT.deny("No intrusion suite installed on this account."); return; }
+
+  main.innerHTML = `
+    <div class="banner"><span>&#9670; INTRUSION SUITE v3</span><span>LEVEL ${lvl} // ${esc(AT.HACK_LEVELS[lvl])}</span></div>
+    <section class="panel">
+      <h2>// CRACK A FILE</h2>
+      <p class="muted" style="font-size:.85rem">Break the password ICE on a NET file. Your level must match its ICE level.</p>
+      <form id="ff" class="compose" autocomplete="off">
+        <input id="fa" placeholder="net address, e.g. aether/internal/memo-7" aria-label="File address" autocapitalize="none" spellcheck="false" required>
+        <button type="submit" class="small">CRACK</button>
+      </form>
+      <div id="fout"></div>
+    </section>
+
+    <section class="panel">
+      <h2>// BREACH A DIRECTORY</h2>
+      <p class="muted" style="font-size:.85rem">${lvl >= 2
+        ? `List everything in a directory. Empty = the root.${lvl >= 3 ? " GHOST level also sees hidden files." : ""}`
+        : '<span class="alert">Needs level 2 (' + esc(AT.HACK_LEVELS[2]) + ").</span>"}</p>
+      <form id="df" class="compose" autocomplete="off">
+        <input id="da" placeholder="directory, e.g. aether/internal" aria-label="Directory" autocapitalize="none" spellcheck="false" ${lvl < 2 ? "disabled" : ""}>
+        <button type="submit" class="small" ${lvl < 2 ? "disabled" : ""}>BREACH</button>
+      </form>
+      <div id="dout"></div>
+    </section>
+
+    <section class="panel">
+      <h2>// TRACE A USER ID</h2>
+      <p class="muted" style="font-size:.85rem">Pull an account's records by handle or ID-number.
+        Level 1: identity, roles, credits. Level 2: + wanted status and NET files. Level 3: + last messages.</p>
+      <form id="tf" class="compose" autocomplete="off">
+        <input id="ta" placeholder="handle or ID-number" aria-label="Handle or ID-number" autocapitalize="none" spellcheck="false" required>
+        <button type="submit" class="small">TRACE</button>
+      </form>
+      <div id="tout" class="trace"></div>
+    </section>
+
+    <section class="panel">
+      <h2>// MY INTRUSIONS</h2>
+      <ul class="plain" id="log"></ul>
+    </section>`;
+
+  const $ = (x) => document.getElementById(x);
+  const fail = (box, err) => { box.innerHTML = `<p class="alert">&#9632; ${esc(AT.dbError(err))}</p>`; loadLog(); };
+  const kv = (k, v) => `<p class="kv"><span>${esc(k)}</span><span class="dots"></span><span>${v}</span></p>`;
+  const netLink = (addr) => `<a href="net.html?f=${encodeURIComponent(addr)}">net://${esc(addr)}</a>`;
+
+  // Crack: look the file up first (also tells us its ICE level), then run the hack.
+  $("ff").onsubmit = async (e) => {
+    e.preventDefault();
+    const box = $("fout");
+    const { data, error } = await sb.rpc("net_open", { p_ref: $("fa").value.trim() });
+    const f = data?.[0];
+    if (error || !f) return fail(box, error || { message: "AT_NO_SUCH_FILE" });
+    if (!f.locked) { box.innerHTML = `<p class="ok">NO ICE. File is open: ${netLink(f.address)}</p>`; return; }
+    if (f.hack_level > lvl) return fail(box, { message: "AT_HACK_LEVEL" });
+    await AT.crack(box, 2 + f.hack_level * 2, "CRACKING ICE " + f.hack_level);
+    const res = await sb.rpc("hack_file", { p_id: f.id });
+    if (res.error) return fail(box, res.error);
+    box.innerHTML = `<p class="ok">ICE BROKEN. ${netLink(f.address)}</p>`;
+    loadLog();
+  };
+
+  // Directory breach; directories in the answer can be breached in turn.
+  async function breach(dir) {
+    const box = $("dout");
+    $("da").value = dir;
+    await AT.crack(box, 3, "BREACHING /" + dir);
+    const { data, error } = await sb.rpc("hack_dir", { p_dir: dir });
+    if (error) return fail(box, error);
+    const up = dir.includes("/") ? dir.replace(/\/[^/]+$/, "") : "";
+    box.innerHTML = `
+      <p class="ok">/${esc(dir)} // ${data.length} ENTRIES</p>
+      <ul class="plain">
+        ${dir ? `<li><a href="#" data-dir="${esc(up)}">.. /${esc(up)}</a></li>` : ""}
+        ${data.map((r) => r.kind === "dir"
+          ? `<li><a href="#" data-dir="${esc(r.address)}">[DIR] /${esc(r.address)}</a></li>`
+          : `<li>${netLink(r.address)} ${r.locked ? `<span class="tag alert">ICE ${r.hack_level}</span>` : ""}
+               ${r.hidden ? '<span class="tag">HIDDEN</span>' : ""}<br><span class="muted">${esc(r.title)}</span></li>`).join("")}
+      </ul>`;
+    box.querySelectorAll("[data-dir]").forEach((a) => a.onclick = (e) => { e.preventDefault(); breach(a.dataset.dir); });
+    loadLog();
+  }
+  $("df").onsubmit = (e) => { e.preventDefault(); breach($("da").value.trim().toLowerCase().replace(/^\/+|\/+$/g, "")); };
+
+  $("tf").onsubmit = async (e) => {
+    e.preventDefault();
+    const box = $("tout");
+    await AT.crack(box, 2 + lvl, "TRACING " + $("ta").value.trim().toUpperCase());
+    const { data: t, error } = await sb.rpc("hack_id", { p_who: $("ta").value });
+    if (error) return fail(box, error);
+    box.innerHTML = `
+      <p class="ok">TRACE COMPLETE</p>
+      ${AT.portrait.img({ id: t.id, handle: t.handle, portrait_v: t.portrait_v }, "small")}
+      ${kv("HANDLE", esc(t.handle))}
+      ${kv("ID-NUMBER", esc(t.id_number))}
+      ${kv("ROLES", AT.roleTags(t.roles))}
+      ${kv(AT.CURRENCY, t.credits == null ? "----" : AT.cr(t.credits))}
+      ${"wanted" in t ? kv("WANTED", AT.wantedTag(t.wanted, true)) : ""}
+      ${t.files ? `<h2>// NET FILES</h2><ul class="plain">${t.files.map((f) => `<li>${netLink(f.address)}
+          ${f.locked ? `<span class="tag alert">ICE ${f.hack_level}</span>` : ""} ${f.hidden ? '<span class="tag">HIDDEN</span>' : ""}
+          <br><span class="muted">${esc(f.title)}</span></li>`).join("") || '<li class="muted">None.</li>'}</ul>` : ""}
+      ${t.messages ? `<h2>// INTERCEPTED MESSAGES</h2><ul class="plain">${t.messages.map((m) => `<li>
+          <span class="muted">${esc(AT.ago(m.at))} ${m.dir === "out" ? "TO" : "FROM"} ${esc(m.with)}</span><br>${esc(m.body)}</li>`).join("")
+          || '<li class="muted">No traffic.</li>'}</ul>` : ""}`;
+    loadLog();
+  };
+
+  async function loadLog() {
+    const { data } = await sb.from("hack_log").select("kind, target, at").eq("hacker_id", me.uid)
+      .order("at", { ascending: false }).limit(20);
+    $("log").innerHTML = (data || []).map((l) => `<li><span class="muted">${esc(AT.ago(l.at))}</span>
+      ${esc(l.kind.toUpperCase())} // ${esc(l.target)}</li>`).join("") || '<li class="muted">Clean record. For now.</li>';
+  }
+  loadLog();
+});
+</script>
+</body>
+</html>

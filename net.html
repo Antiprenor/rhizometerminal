@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0600">
+<meta name="robots" content="noindex">
+<title>Rhizome-terminal // NET</title>
+<link rel="preload" href="fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/terminal.css">
+<script src="vendor/supabase-2.120.0.js" defer></script>
+<script src="js/config.js" defer></script>
+<script src="js/app.js" defer></script>
+<script src="js/portrait.js" defer></script>
+<script src="js/netfile.js" defer></script>
+</head>
+<body>
+<main class="wrap"><p class="muted loading">Establishing connection</p></main>
+
+<script>
+// NET: search the in-world network of .txt files (08_net_hackers.sql).
+//   net.html            search, your own files, and for XL the full index + hack log
+//   net.html?q=word     search straight away
+//   net.html?f=address  open a file (password / crack screen when locked)
+//   net.html?edit=new   upload or write a file; ?edit=<id> changes one of yours
+addEventListener("DOMContentLoaded", async () => {
+  const me = await AT.guard("net.html");
+  if (!me) return;
+  const { sb, esc } = AT;
+  const main = document.querySelector("main");
+  const isXL = me.has("xl");
+  const params = new URLSearchParams(location.search);
+  const PIC_W = 400, PIC_H = 300;
+
+  const picUrl = (f) => f.image_v
+    ? sb.storage.from("net").getPublicUrl(f.id + ".jpg").data.publicUrl + "?v=" + f.image_v : null;
+  const lockTag = (locked, lvl) => locked ? `<span class="tag alert">LOCKED // ICE ${lvl}</span>` : "";
+  const fileLink = (addr) => "net.html?f=" + encodeURIComponent(addr);
+
+  if (params.has("edit")) editor(params.get("edit"));
+  else if (params.has("f")) openFile(params.get("f"));
+  else home(params.get("q") || "");
+
+  // ---------------------------------------------------------------- search + lists
+  async function home(q) {
+    main.innerHTML = `
+      <section class="panel">
+        <h2>// NET SEARCH</h2>
+        <form id="sf" class="compose" autocomplete="off" role="search">
+          <input id="q" placeholder="keywords or an address" aria-label="Search the NET" autocapitalize="none" spellcheck="false" value="${esc(q)}">
+          <button type="submit" class="small">SEARCH</button>
+        </form>
+        <p class="muted" style="font-size:.85rem">The NET has no index. Search by keyword, a title word or an exact address.</p>
+        <ul class="plain" id="hits"></ul>
+      </section>
+      <section class="panel">
+        <h2>// MY FILES</h2>
+        <p><a class="btn" href="net.html?edit=new">UPLOAD / NEW FILE</a></p>
+        <ul class="plain" id="mine"></ul>
+        <div id="breaches"></div>
+      </section>
+      ${isXL ? `
+      <section class="panel">
+        <h2>// NET INDEX <span class="warn">(XL)</span></h2>
+        <div class="scroll-x"><table>
+          <thead><tr><th>ADDRESS</th><th>TITLE</th><th>OWNER</th><th>LOCK</th><th></th></tr></thead>
+          <tbody id="index"></tbody>
+        </table></div>
+      </section>
+      <section class="panel">
+        <h2>// INTRUSION LOG <span class="warn">(XL)</span></h2>
+        <div class="scroll-x"><table>
+          <thead><tr><th>WHEN</th><th>HACKER</th><th>TARGET</th></tr></thead>
+          <tbody id="hlog"></tbody>
+        </table></div>
+      </section>` : ""}`;
+
+    const hits = document.getElementById("hits");
+    async function search(term) {
+      if (term.trim().length < 2) { hits.innerHTML = ""; return; }
+      hits.innerHTML = '<li class="muted loading">Querying the NET</li>';
+      const { data, error } = await sb.rpc("net_search", { p_q: term });
+      if (error) { hits.innerHTML = `<li class="alert">${esc(AT.dbError(error))}</li>`; return; }
+      hits.innerHTML = data.map((f) => `
+        <li><a class="net-hit" href="${fileLink(f.address)}">
+          <span class="warn">${esc(f.title)}</span> ${lockTag(f.locked, f.hack_level)} ${f.mine ? '<span class="tag">MINE</span>' : ""}<br>
+          <span class="addr">net://${esc(f.address)}</span><br>
+          ${f.snippet ? `<span class="muted">${esc(f.snippet)}${f.snippet.length >= 160 ? " ..." : ""}</span><br>` : ""}
+          <span class="kw">[${esc(f.keywords.join(", "))}]</span></a></li>`).join("")
+        || '<li class="muted">0 RESULTS. The NET does not know that word.</li>';
+    }
+    document.getElementById("sf").onsubmit = (e) => {
+      e.preventDefault();
+      const term = document.getElementById("q").value;
+      history.replaceState(null, "", "net.html" + (term ? "?q=" + encodeURIComponent(term) : ""));
+      search(term);
+    };
+    if (q) search(q);
+
+    // Your own files (row level security only returns yours; XL gets all, so filter).
+    const { data: mine } = await sb.from("net_files")
+      .select("id, address, title, password, hidden, hack_level, image_v, updated_at")
+      .eq("owner_id", me.uid).order("updated_at", { ascending: false });
+    document.getElementById("mine").innerHTML = (mine || []).map((f) => `
+      <li><a href="${fileLink(f.address)}" class="warn">${esc(f.title)}</a>
+        ${f.password ? `<span class="tag alert">PW: ${esc(f.password)}</span>` : ""}
+        ${f.hidden ? '<span class="tag">HIDDEN</span>' : ""} ${f.image_v ? '<span class="tag">IMG</span>' : ""}<br>
+        <span class="net-addr">net://${esc(f.address)}</span>
+        <a class="btn small" href="net.html?edit=${f.id}">EDIT</a></li>`).join("")
+      || '<li class="muted">You have not put anything on the NET yet.</li>';
+
+    const { data: br } = await sb.rpc("net_breaches");
+    if (br?.length) {
+      document.getElementById("breaches").innerHTML = `
+        <h2 class="alert">// BREACH ALERTS</h2>
+        <ul class="plain">${br.map((b) => `<li class="alert">${esc(AT.ago(b.at))} // net://${esc(b.address)}
+          // ${b.how === "hack" ? "ICE BROKEN" : "PASSWORD USED"}</li>`).join("")}</ul>`;
+    }
+
+    if (isXL) {
+      const [{ data: all }, { data: log }] = await Promise.all([
+        sb.from("net_files").select("id, address, title, password, hidden, hack_level, source, owner:profiles!net_files_owner_id_fkey(handle)")
+          .order("address"),
+        sb.from("hack_log").select("kind, target, at, hacker:profiles!hack_log_hacker_id_fkey(handle)")
+          .order("at", { ascending: false }).limit(100),
+      ]);
+      document.getElementById("index").innerHTML = (all || []).map((f) => `
+        <tr><td><a href="${fileLink(f.address)}">${esc(f.address)}</a></td><td>${esc(f.title)}</td>
+          <td>${f.owner ? esc(f.owner.handle) : `<span class="muted">${esc(f.source.toUpperCase())}</span>`}</td>
+          <td>${f.password ? esc(f.password) + " / ICE " + f.hack_level : '<span class="muted">open</span>'}${f.hidden ? "<br>HIDDEN" : ""}</td>
+          <td><a class="btn small" href="net.html?edit=${f.id}">EDIT</a></td></tr>`).join("")
+        || '<tr><td colspan="5" class="muted">The NET is empty.</td></tr>';
+      document.getElementById("hlog").innerHTML = (log || []).map((l) => `
+        <tr><td>${esc(AT.ago(l.at))}</td><td>${esc(l.hacker?.handle || "?")}</td>
+          <td>${esc(l.kind.toUpperCase())} ${esc(l.target)}</td></tr>`).join("")
+        || '<tr><td colspan="3" class="muted">No intrusions yet.</td></tr>';
+    }
+  }
+
+  // ---------------------------------------------------------------- one file
+  async function openFile(ref, password) {
+    const { data, error } = await sb.rpc("net_open", { p_ref: ref, p_password: password || null });
+    if (error && /AT_BAD_PASSWORD/.test(error.message)) return openFile(ref).then(() => {
+      const m = document.getElementById("pwmsg");
+      if (m) { m.className = "alert"; m.textContent = AT.dbError(error); }
+    });
+    const f = data?.[0];
+    if (error || !f) {
+      main.innerHTML = `<section class="panel"><h2>// NET</h2><p class="alert">${esc(AT.dbError(error || { message: "AT_NO_SUCH_FILE" }))}</p>
+        <p><a class="btn" href="net.html">BACK TO SEARCH</a></p></section>`;
+      return;
+    }
+    document.title = "Rhizome-terminal // " + f.title;
+    const pic = picUrl(f);
+    main.innerHTML = `
+      <article class="panel article">
+        <h2>// net://${esc(f.address)}</h2>
+        <h1>${esc(f.title)}</h1>
+        <p class="byline">${new Date(f.updated_at).toLocaleString()} ${f.via === "hack" ? '<span class="tag ok">CRACKED</span>' : ""}
+          ${f.keywords.length ? `<br><span class="net-kw">[${esc(f.keywords.join(", "))}]</span>` : ""}</p>
+        ${f.locked ? `
+          <div class="net-lock">
+            <p class="alert">&#9632; ENCRYPTED FILE // ICE LEVEL ${f.hack_level}</p>
+            ${f.hint ? `<p class="muted">HINT: ${esc(f.hint)}</p>` : ""}
+            <form id="pw" class="compose" autocomplete="off">
+              <input id="pwin" placeholder="password" aria-label="Password" autocapitalize="none" spellcheck="false" required>
+              <button type="submit" class="small">DECRYPT</button>
+            </form>
+            <p id="pwmsg" role="status"></p>
+            ${me.hackLevel ? `<p><button type="button" id="crackbtn" class="small" ${me.hackLevel < f.hack_level ? "disabled" : ""}>CRACK ICE</button>
+              <span class="muted">${me.hackLevel < f.hack_level ? `Needs hacker level ${f.hack_level} (${esc(AT.HACK_LEVELS[f.hack_level])}).` : ""}</span></p>
+              <div id="crackbox"></div>` : ""}
+          </div>`
+        : `${pic ? `<img class="net-img" src="${esc(pic)}" alt="" width="${PIC_W}" height="${PIC_H}">` : ""}
+           <div class="net-body">${esc(f.body)}</div>`}
+        <p>${f.mine || isXL ? `<a class="btn" href="net.html?edit=${f.id}">EDIT</a> ` : ""}<a class="btn" href="net.html">BACK TO SEARCH</a></p>
+      </article>`;
+    document.getElementById("pw")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      openFile(ref, document.getElementById("pwin").value);
+    });
+    document.getElementById("crackbtn")?.addEventListener("click", async (e) => {
+      e.target.disabled = true;
+      await AT.crack(document.getElementById("crackbox"), 2 + f.hack_level * 2, "CRACKING ICE " + f.hack_level);
+      const { error: err } = await sb.rpc("hack_file", { p_id: f.id });
+      if (err) { document.getElementById("crackbox").innerHTML = `<p class="alert">${esc(AT.dbError(err))}</p>`; return; }
+      openFile(ref);
+    });
+  }
+
+  // ---------------------------------------------------------------- upload / edit
+  async function editor(id) {
+    let f = { title: "", address: "", keywords: [], body: "", password: "", hint: "", hack_level: 1, hidden: false, image_v: 0 };
+    if (id !== "new") {
+      const { data } = await sb.from("net_files").select("*").eq("id", id).maybeSingle();
+      if (!data) { AT.deny("Not your file."); return; }
+      f = data;
+    }
+    let pending = null, dropImage = false;   // new picture blob / remove the current one
+
+    main.innerHTML = `
+      <section class="panel">
+        <h2>// ${id === "new" ? "UPLOAD TO THE NET" : "EDIT FILE"}</h2>
+        ${f.source === "github" ? '<p class="warn">Imported from the GitHub net/ folder. The next import overwrites changes made here.</p>' : ""}
+        <p class="pe-row"><label class="btn">LOAD .TXT FILE<input type="file" id="txt" accept=".txt,text/plain" class="sr-only"></label>
+          <button type="button" class="small" id="fmt">FORMAT HELP</button></p>
+        <pre class="net-help hidden" id="help"></pre>
+        <form id="ef" autocomplete="off">
+          <label for="title">TITLE</label>
+          <input id="title" maxlength="120" required>
+          <label for="address">ADDRESS <span class="muted">(directory/name)</span></label>
+          <input id="address" maxlength="120" autocapitalize="none" spellcheck="false" placeholder="${esc(me.profile.handle)}/my-file">
+          <label for="keywords">SEARCH KEYWORDS <span class="muted">(comma separated)</span></label>
+          <input id="keywords" autocapitalize="none" placeholder="blackout, aether, memo">
+          <label for="body">TEXT</label>
+          <textarea id="body" rows="10" maxlength="20000"></textarea>
+          <label>PICTURE <span class="muted">(one, optional)</span></label>
+          <div id="pic"></div>
+          <p class="pe-row"><button type="button" class="small" id="picbtn">ATTACH PICTURE</button>
+            <button type="button" class="small danger hidden" id="picdel">REMOVE PICTURE</button></p>
+          <label for="password">PASSWORD <span class="muted">(empty = open file)</span></label>
+          <input id="password" maxlength="60" autocapitalize="none" spellcheck="false">
+          <label for="hint">PASSWORD HINT</label>
+          <input id="hint" maxlength="140">
+          <label for="hack">ICE LEVEL <span class="muted">(hacker level needed to crack the password)</span></label>
+          <select id="hack">${[1, 2, 3].map((l) => `<option value="${l}">${l} // ${AT.HACK_LEVELS[l]}</option>`).join("")}</select>
+          <label><input type="checkbox" id="hidden"> HIDDEN <span class="muted">(not in search; only the exact address opens it)</span></label>
+          <p class="pe-row"><button type="submit">SAVE TO NET</button>
+            <a class="btn" href="net.html">CANCEL</a>
+            <button type="button" class="small" id="dl">DOWNLOAD .TXT</button>
+            ${id !== "new" ? '<button type="button" class="danger" id="del">DELETE</button>' : ""}</p>
+          <p id="emsg" role="status"></p>
+        </form>
+      </section>`;
+
+    const $ = (x) => document.getElementById(x);
+    const fill = (v) => {
+      $("title").value = v.title || ""; $("address").value = v.address || ""; $("keywords").value = (v.keywords || []).join(", ");
+      $("body").value = v.body || ""; $("password").value = v.password || ""; $("hint").value = v.hint || "";
+      $("hack").value = v.hack_level || 1; $("hidden").checked = !!v.hidden;
+    };
+    const read = () => ({
+      title: $("title").value.trim(),
+      address: NetFile.address($("address").value) || `${me.profile.handle}/${NetFile.slug($("title").value) || "file"}`,
+      keywords: $("keywords").value.split(/[,;]/).map((k) => k.trim().toLowerCase()).filter(Boolean),
+      body: $("body").value, password: $("password").value.trim() || null, hint: $("hint").value.trim(),
+      hack_level: Number($("hack").value), hidden: $("hidden").checked,
+    });
+    fill(f);
+
+    $("help").textContent = NetFile.format({ title: "Memo 7 - blackout schedule", address: me.profile.handle + "/memo-7",
+      keywords: ["blackout", "aether", "memo"], password: "neonrain", hint: "what falls on the city", hack_level: 2,
+      body: "The grid goes dark at 02:00.\nEverything under the --- line is the text.\nPASSWORD, HINT, HACK and HIDDEN lines are optional." });
+    $("fmt").onclick = () => $("help").classList.toggle("hidden");
+    $("txt").onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (file.size > 64 * 1024) { $("emsg").className = "alert"; $("emsg").textContent = "FILE TOO BIG: 20 000 characters max."; return; }
+      fill(NetFile.parse(await file.text(), file.name));
+      $("emsg").className = "ok"; $("emsg").textContent = "LOADED " + file.name.toUpperCase() + ". Check the fields, then SAVE.";
+    };
+    $("dl").onclick = () => {
+      const v = read();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([NetFile.format(v)], { type: "text/plain" }));
+      a.download = v.address.split("/").pop() + ".txt";
+      a.click();
+    };
+
+    function showPic() {
+      const cur = pending ? URL.createObjectURL(pending) : (!dropImage && picUrl(f));
+      $("pic").innerHTML = cur ? `<img class="net-img" src="${esc(cur)}" alt="" width="${PIC_W}" height="${PIC_H}">` : '<p class="muted">No picture.</p>';
+      $("picbtn").textContent = cur ? "REPLACE PICTURE" : "ATTACH PICTURE";
+      $("picdel").classList.toggle("hidden", !cur);
+    }
+    showPic();
+    $("picbtn").onclick = () => AT.portrait.capture({
+      w: PIC_W, h: PIC_H, title: "PICTURE CAPTURE",
+      async save(blob) { pending = blob; dropImage = false; showPic(); },
+    });
+    $("picdel").onclick = () => { pending = null; dropImage = true; showPic(); };
+
+    $("ef").onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = $("emsg");
+      const v = read();
+      msg.className = "muted"; msg.textContent = "TRANSMITTING";
+      const res = id === "new"
+        ? await sb.from("net_files").insert(v).select().single()
+        : await sb.from("net_files").update(v).eq("id", id).select().single();
+      if (res.error) { msg.className = "alert"; msg.textContent = AT.dbError(res.error); return; }
+      const row = res.data;
+      let image_v = row.image_v;
+      if (pending) {
+        const up = await sb.storage.from("net").upload(row.id + ".jpg", pending,
+          { upsert: true, contentType: "image/jpeg", cacheControl: "31536000" });
+        if (up.error) { msg.className = "alert"; msg.textContent = "TEXT SAVED, PICTURE FAILED: " + AT.dbError(up.error); return; }
+        image_v = Math.max(Math.floor(Date.now() / 1000), (row.image_v || 0) + 1);
+      } else if (dropImage && row.image_v) {
+        await sb.storage.from("net").remove([row.id + ".jpg"]);
+        image_v = 0;
+      }
+      if (image_v !== row.image_v) await sb.from("net_files").update({ image_v }).eq("id", row.id);
+      location.href = fileLink(row.address);
+    };
+
+    $("del")?.addEventListener("click", async (e) => {
+      if (e.target.dataset.armed !== "1") { e.target.dataset.armed = "1"; e.target.textContent = "CONFIRM DELETE"; return; }
+      if (f.image_v) await sb.storage.from("net").remove([f.id + ".jpg"]);
+      const { error } = await sb.from("net_files").delete().eq("id", id);
+      if (error) { $("emsg").className = "alert"; $("emsg").textContent = AT.dbError(error); return; }
+      location.href = "net.html";
+    });
+  }
+});
+</script>
+</body>
+</html>

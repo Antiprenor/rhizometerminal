@@ -1,4 +1,4 @@
--- AetherTech terminal: citizen portraits
+-- Rhizome-terminal: citizen portraits
 -- Run AFTER 01_schema.sql, in the Supabase SQL editor. Safe to run more than once.
 --
 -- The browser crops the picture to 4:5, runs it through the amber CRT filter and
@@ -18,7 +18,7 @@
 alter table public.profiles add column if not exists portrait_v integer not null default 0
   check (portrait_v >= 0);
 
--- Players may change their bio and portrait version; handle and game ID stay with staff.
+-- Players may change their bio and portrait version; handle and ID-number stay with staff.
 grant update (bio, portrait_v) on public.profiles to authenticated;
 
 -- ---------------------------------------------------------------- bucket
