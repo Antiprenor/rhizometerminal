@@ -3,6 +3,11 @@
   const cfg = window.AT_CONFIG;
   // Email links (confirm, reset) arrive with tokens in the hash; remember it before Supabase clears it.
   const initialHash = location.hash;
+  // A page shown inside the home dashboard's MAIN SCREEN runs "embedded": no status bar,
+  // dock or CRT overlay of its own (the home page around it has those).
+  let embedded = false;
+  try { embedded = window.top !== window.self && !!window.parent.AT; } catch (e) { embedded = false; }
+  const topNav = (href) => { (embedded ? window.top : window).location.href = href; };
   const configured = cfg && !cfg.SUPABASE_URL.includes("YOUR-PROJECT");
   const sb = configured
     ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY)
@@ -45,7 +50,7 @@
     await sb.auth.signOut();
     sessionStorage.removeItem("at-booted");
     await powerOff();
-    location.href = "index.html";
+    topNav("index.html");
   }
 
   // Loads the logged-in user's profile and roles, or null when logged out.
@@ -94,6 +99,7 @@
     const fx = fxLevel();
     const b = document.body;
     ["full", "low", "off"].forEach((l) => b.classList.toggle("fx-" + l, fx === l));
+    if (embedded) { b.classList.add("embedded"); return fx; }
     if (!document.querySelector(".crt-overlay")) {
       const o = document.createElement("div");
       o.className = "crt-overlay";
@@ -149,6 +155,8 @@
   const status = {
     el: null,
     set(values) {
+      if (embedded) { window.parent.AT.status.set(values); return; }
+      emit("status", values);
       if (!this.el) return;
       if ("credits" in values) {
         this.el.querySelector(".credits .val").textContent =
@@ -182,9 +190,17 @@
   }
 
   function chrome(me, active) {
-    document.body.classList.add("has-chrome");
     const page = NAV.find((n) => n.href === active);
     if (page?.skin) document.body.classList.add("skin-" + page.skin);
+    if (embedded) {
+      // Links back to home (and anything marked target=_top) leave the main screen.
+      document.addEventListener("click", (e) => {
+        const a = e.target.closest("a[href]");
+        if (a && /(^|\/)(home|index)\.html/.test(a.getAttribute("href"))) { e.preventDefault(); topNav(a.href); }
+      });
+      return;
+    }
+    document.body.classList.add("has-chrome");
 
     const top = document.createElement("header");
     top.className = "status";
@@ -329,7 +345,7 @@
           m.from_handle = from;
           refresh();
           emit("message", m);
-          if (!(location.pathname.endsWith("msg.html") && document.body.dataset.thread === String(m.sender_id || "node"))) {
+          if (!embedded && !threadOpen(String(m.sender_id || "node"))) {
             const kind = m.kind || "text";
             const title = { request: "CR REQUEST", payment: `+${cr(m.amount)} ${CURRENCY}`, declined: "DECLINED", cancelled: "CANCELLED" }[kind] || "PING";
             toast(`${title} // ${from}`, m.body, "msg.html?with=" + encodeURIComponent(m.sender_id ? from : "node"),
@@ -340,7 +356,7 @@
         async ({ new: l }) => {
           refresh();
           emit("ledger", l);
-          if (l.kind === "transfer") return; // player payments arrive as a chat message with its own ping
+          if (embedded || l.kind === "transfer") return; // player payments arrive as a chat message with its own ping
           const from = l.from_id ? await handleOf(l.from_id) : "NODE";
           toast(`+${cr(l.amount)} // ${from}`, l.memo || "Credits received.", "wallet.html", "ok");
         })
@@ -348,11 +364,18 @@
         ({ new: l }) => {
           refresh();
           emit("ledger", l);
-          if (l.kind === "take") toast(`-${cr(l.amount)} // NODE`, l.memo || "Credits withdrawn.", "wallet.html", "alert");
+          if (!embedded && l.kind === "take") toast(`-${cr(l.amount)} // NODE`, l.memo || "Credits withdrawn.", "wallet.html", "alert");
         })
       .subscribe();
     // Phones drop the live link when the screen locks; catch up when the page is back.
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+  }
+
+  // Is that chat open on screen, here or in the home dashboard's main screen?
+  function threadOpen(key) {
+    const docs = [document];
+    document.querySelectorAll("iframe").forEach((f) => { try { if (f.contentDocument) docs.push(f.contentDocument); } catch (e) { /* other origin */ } });
+    return docs.some((d) => d.location.pathname.endsWith("msg.html") && d.body?.dataset.thread === key);
   }
 
   // Small in-world notification in the corner. kind: "" (yellow ping), "ok", "alert".
@@ -443,7 +466,7 @@
       return null;
     }
     const me = await whoami();
-    if (!me) { location.href = "index.html"; return null; }
+    if (!me) { topNav("index.html"); return null; }
     chrome(me, active);
     live(me);
     if (allowed && !allowed.some((r) => me.has(r))) {
@@ -456,7 +479,7 @@
   window.AT = {
     sb, configured, initialHash, esc, jackIn, pageUrl, disconnect, whoami, guard, deny, roleTags,
     applyFx, fxLevel, wait, powerOff, status, NAV, addNav, SEC_LEVELS, WANTED, wantedTag,
-    CURRENCY, on, refresh, toast, ago, cr, dbError,
+    CURRENCY, on, refresh, toast, ago, cr, dbError, embedded,
     GLITCH_RATE: 1, // 0.5 = calmer, 2 = twice as often. Later set by the XL panel.
   };
 })();

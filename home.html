@@ -11,70 +11,151 @@
 <script src="vendor/supabase-2.120.0.js" defer></script>
 <script src="js/config.js" defer></script>
 <script src="js/app.js" defer></script>
+<script src="js/portrait.js" defer></script>
 </head>
-<body>
+<body class="home">
 <main class="wrap">
   <p class="muted loading">Establishing connection</p>
 </main>
 
+<!-- Home dashboard. On wide screens (css: section 11) these windows sit in a grid and
+     links in the small windows open inside MAIN SCREEN; on phones they stack and links
+     open the full page. Every link is a normal link, so both work without extra code. -->
 <template id="tpl">
-  <section class="panel">
+ <div class="dash">
+  <section class="panel w-news">
     <h2>// NEWSFEED</h2>
-    <div class="rotator" id="rotator" aria-live="polite"><p class="muted loading">Tuning in</p></div>
+    <div class="body"><div class="rotator" id="rotator" aria-live="polite"><p class="muted loading">Tuning in</p></div></div>
   </section>
 
-  <section class="panel">
-    <h2>// IDENTITY</h2>
-    <h1 id="h"></h1>
-    <p class="kv"><span>GAME ID</span><span class="dots"></span><span id="gid"></span></p>
-    <div id="roles"></div>
-    <p><a class="btn" href="profile.html">MY CITIZEN ID</a></p>
-    <form id="bioform">
-      <label for="bio">PUBLIC NOTE</label>
-      <textarea id="bio" rows="2" maxlength="280"></textarea>
-      <p><button type="submit" class="small">SAVE</button> <span id="biomsg"></span></p>
-    </form>
-  </section>
-
-  <section class="panel">
+  <section class="panel w-notice">
     <h2>// NOTICE BOARD</h2>
-    <form id="post">
-      <label for="note">POST A NOTICE</label>
-      <textarea id="note" rows="2" maxlength="500" required></textarea>
-      <p><button type="submit" class="small">TRANSMIT</button></p>
-    </form>
-    <ul class="plain" id="notices"></ul>
+    <div class="body">
+      <form id="post">
+        <label for="note">POST A NOTICE</label>
+        <textarea id="note" rows="2" maxlength="500" required></textarea>
+        <p><button type="submit" class="small">TRANSMIT</button></p>
+      </form>
+      <ul class="plain" id="notices"></ul>
+    </div>
   </section>
 
-  <section class="panel">
-    <h2>// DIRECTORY</h2>
-    <div class="scroll-x"><table><thead><tr><th>HANDLE</th><th>GAME ID</th><th>NOTE</th><th></th></tr></thead><tbody id="dir"></tbody></table></div>
+  <section class="panel w-screen" id="screen">
+    <h2><span id="screen-title">// MAIN SCREEN</span><button type="button" class="small screen-close" id="screen-close">CLOSE</button></h2>
+    <div class="body">
+      <div id="screen-idle">
+        <p class="muted">DIRECTORY // citizens on this node.</p>
+        <div class="scroll-x"><table><thead><tr><th>HANDLE</th><th>GAME ID</th><th>NOTE</th><th></th></tr></thead><tbody id="dir"></tbody></table></div>
+      </div>
+      <iframe id="screen-frame" title="Main screen"></iframe>
+    </div>
   </section>
+
+  <section class="panel w-credits">
+    <h2>// CREDITS</h2>
+    <div class="body">
+      <a class="mini-bal" id="bal" href="wallet.html">----<small>CR</small></a>
+      <ul class="win-list" id="ledger"></ul>
+    </div>
+  </section>
+
+  <section class="panel w-msgs">
+    <h2>// MESSAGES</h2>
+    <div class="body">
+      <ul class="win-list" id="threads"><li class="muted loading">Reading inbox</li></ul>
+      <a class="win-more" href="msg.html">INBOX &gt;</a>
+    </div>
+  </section>
+
+  <section class="panel w-id">
+    <h2>// USER ID</h2>
+    <div class="body">
+      <a class="idmini" href="profile.html">
+        <span class="idcard-photo" id="photo"></span>
+        <span><h3 id="h"></h3>
+          <span class="kv"><span>GAME ID</span><span class="dots"></span><span id="gid"></span></span>
+          <span id="roles"></span></span>
+      </a>
+      <details id="biobox">
+        <summary class="muted">PUBLIC NOTE</summary>
+        <form id="bioform">
+          <textarea id="bio" rows="2" maxlength="280" aria-label="Public note"></textarea>
+          <p><button type="submit" class="small">SAVE</button> <span id="biomsg"></span></p>
+        </form>
+      </details>
+    </div>
+  </section>
+ </div>
 </template>
 
 <script>
 addEventListener("DOMContentLoaded", async () => {
+  if (AT.embedded) { window.top.location.href = location.href; return; } // never home inside home
   const me = await AT.guard("home.html");
   if (!me) return;
-  const { sb, esc } = AT;
+  const { sb, esc, ago, cr } = AT;
   const main = document.querySelector("main");
   main.replaceChildren(document.getElementById("tpl").content.cloneNode(true));
 
+  // Everyone on the node (a few hundred at most), for names in the windows.
+  const { data: people } = await sb.from("profiles").select("id, handle, game_id, bio").order("handle");
+  const byId = Object.fromEntries((people || []).map((p) => [p.id, p]));
+  const name = (uid) => uid ? (byId[uid]?.handle || "unknown") : "NODE BROADCAST";
+
+  // ---------- MAIN SCREEN ----------
+  // Wide screens: any page link inside the dashboard (or a ping toast) opens in the main
+  // screen as an embedded page (see "embedded" in js/app.js). Phones: links work normally.
+  const wide = matchMedia("(min-width: 900px)");
+  const screen = document.getElementById("screen");
+  const frame = document.getElementById("screen-frame");
+  const title = document.getElementById("screen-title");
+  function openScreen(href) {
+    screen.classList.add("open");
+    frame.src = href;
+  }
+  function closeScreen() {
+    screen.classList.remove("open");
+    frame.removeAttribute("src");
+    title.textContent = "// MAIN SCREEN";
+    drawThreads();
+  }
+  document.getElementById("screen-close").onclick = closeScreen;
+  frame.addEventListener("load", () => {
+    let path = "";
+    try { path = frame.contentWindow.location.pathname; } catch (e) { return; }
+    const page = AT.NAV.find((n) => path.endsWith("/" + n.href));
+    title.textContent = "// MAIN SCREEN :: " + (page?.path || "").toUpperCase();
+    drawThreads();
+  });
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("a[href]");
+    if (!a || !wide.matches || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (!a.closest(".dash, .toasts")) return; // the dock and status bar still change page
+    const url = new URL(a.href, location.href);
+    if (url.origin !== location.origin || /(^|\/)(home|index)\.html$/.test(url.pathname) || !url.pathname.endsWith(".html")) return;
+    e.preventDefault();
+    openScreen(url.href);
+  });
+
+  // ---------- USER ID ----------
   document.getElementById("h").textContent = me.profile.handle.toUpperCase();
   document.getElementById("gid").textContent = me.profile.game_id;
   document.getElementById("roles").innerHTML = AT.roleTags(me.roles);
+  document.getElementById("photo").innerHTML = AT.portrait ? AT.portrait.img(me.profile) : "";
   const bio = document.getElementById("bio");
   bio.value = me.profile.bio;
-
+  if (location.hash === "#bio") { document.getElementById("biobox").open = true; bio.focus(); }
   document.getElementById("bioform").onsubmit = async (e) => {
     e.preventDefault();
     const { error } = await sb.from("profiles").update({ bio: bio.value }).eq("id", me.uid);
     const m = document.getElementById("biomsg");
     m.className = error ? "alert" : "ok";
     m.textContent = error ? "WRITE FAILED" : "SAVED";
-    loadDir();
+    if (!error && byId[me.uid]) byId[me.uid].bio = bio.value;
+    drawDir();
   };
 
+  // ---------- NOTICE BOARD ----------
   const canModerate = me.has("xl") || me.has("admin");
   async function loadNotices() {
     const { data, error } = await sb.from("notices")
@@ -93,7 +174,6 @@ addEventListener("DOMContentLoaded", async () => {
       loadNotices();
     });
   }
-
   document.getElementById("post").onsubmit = async (e) => {
     e.preventDefault();
     const note = document.getElementById("note");
@@ -102,15 +182,58 @@ addEventListener("DOMContentLoaded", async () => {
     loadNotices();
   };
 
-  async function loadDir() {
-    const { data } = await sb.from("profiles").select("handle, game_id, bio").order("handle");
-    document.getElementById("dir").innerHTML = (data || []).map((p) =>
+  // ---------- DIRECTORY (main screen when nothing is open) ----------
+  function drawDir() {
+    document.getElementById("dir").innerHTML = (people || []).map((p) =>
       `<tr><td><a href="profile.html?u=${encodeURIComponent(p.handle)}">${esc(p.handle)}</a></td><td>${esc(p.game_id)}</td><td class="muted">${esc(p.bio)}</td>
-      <td style="white-space:nowrap">${p.handle === me.profile.handle ? "" :
+      <td style="white-space:nowrap">${p.id === me.uid ? "" :
         `<a href="msg.html?with=${encodeURIComponent(p.handle)}">MSG</a> <a href="wallet.html?to=${encodeURIComponent(p.handle)}">PAY</a>`}</td></tr>`).join("");
   }
 
-  // News rotator: newest published items, one at a time. ROTATE_MS is how long each stays up.
+  // ---------- MESSAGES: latest conversations ----------
+  async function drawThreads() {
+    const { data, error } = await sb.from("messages")
+      .select("sender_id, recipient_id, body, created_at, read_at, kind")
+      .or(`sender_id.eq.${me.uid},recipient_id.eq.${me.uid}`)
+      .order("created_at", { ascending: false }).limit(200);
+    const ul = document.getElementById("threads");
+    if (error) { ul.innerHTML = `<li class="alert">${esc(AT.dbError(error))}</li>`; return; }
+    const threads = new Map();
+    for (const m of data) {
+      const other = m.sender_id === me.uid ? m.recipient_id : m.sender_id;
+      const key = other || "node";
+      if (!threads.has(key)) threads.set(key, { other, last: m, unread: 0 });
+      if (m.recipient_id === me.uid && !m.read_at) threads.get(key).unread++;
+    }
+    ul.innerHTML = [...threads.values()].slice(0, 20).map((t) => `
+      <li class="${t.unread ? "unread" : ""}"><a href="msg.html?with=${encodeURIComponent(t.other ? name(t.other) : "node")}">
+        <span class="top"><b>${esc(name(t.other))}${t.unread ? ` (${t.unread})` : ""}</b><span class="when">${ago(t.last.created_at)}</span></span>
+        <span class="sub">${t.last.sender_id === me.uid ? "&gt; " : ""}${esc(t.last.body)}</span></a></li>`).join("")
+      || '<li class="muted">No transmissions yet.</li>';
+  }
+
+  // ---------- CREDITS: balance and last movements ----------
+  const bal = document.getElementById("bal");
+  AT.on("status", ({ credits }) => {
+    if (credits !== undefined) bal.innerHTML = `${credits == null ? "----" : cr(credits)}<small>${AT.CURRENCY}</small>`;
+  });
+  async function drawLedger() {
+    const { data, error } = await sb.from("ledger").select("*")
+      .or(`from_id.eq.${me.uid},to_id.eq.${me.uid}`)
+      .order("created_at", { ascending: false }).limit(8);
+    const ul = document.getElementById("ledger");
+    if (error) { ul.innerHTML = `<li class="alert">${esc(AT.dbError(error))}</li>`; return; }
+    ul.innerHTML = data.map((l) => {
+      const incoming = l.to_id === me.uid;
+      const other = incoming ? l.from_id : l.to_id;
+      const who = other ? esc(name(other)) : (l.kind === "start" ? "NODE ISSUE" : "NODE");
+      return `<li><a href="wallet.html"><span class="top"><b>${incoming ? "&lt; " : "&gt; "}${who}</b>
+        <span class="${incoming ? "amt-in" : "amt-out"}">${incoming ? "+" : "-"}${cr(l.amount)}</span></span>
+        ${l.memo ? `<span class="sub">${esc(l.memo)}</span>` : ""}</a></li>`;
+    }).join("") || '<li class="muted">No movements.</li>';
+  }
+
+  // ---------- NEWSFEED: rotator. ROTATE_MS is how long each story stays up. ----------
   const ROTATE_MS = 8000;
   async function loadNews() {
     const box = document.getElementById("rotator");
@@ -126,7 +249,7 @@ addEventListener("DOMContentLoaded", async () => {
       const s = data[i];
       box.innerHTML = `
         <a class="story ${swap ? "swap" : ""}" href="news.html?id=${s.id}">
-          <span class="kicker">&#9632; ${AT.ago(s.created_at).toUpperCase()} // ${i + 1}/${data.length}</span>
+          <span class="kicker">&#9632; ${ago(s.created_at).toUpperCase()} // ${i + 1}/${data.length}</span>
           <h3>${esc(s.headline)}</h3>
           <p>${esc(s.teaser)}</p>
         </a>
@@ -144,9 +267,14 @@ addEventListener("DOMContentLoaded", async () => {
     if (data.length > 1) restart();
   }
 
+  AT.on("ledger", drawLedger);
+  AT.on("status", ({ unread }) => { if (unread !== undefined) drawThreads(); });
+  AT.refresh();
   loadNews();
   loadNotices();
-  loadDir();
+  drawDir();
+  drawThreads();
+  drawLedger();
 });
 </script>
 </body>
