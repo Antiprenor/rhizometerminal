@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0600">
 <meta name="robots" content="noindex">
 <title>AetherTech // Control</title>
 <link rel="preload" href="fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -12,8 +13,7 @@
 <script src="js/app.js" defer></script>
 </head>
 <body>
-<div class="placeholder-note">PLACEHOLDER STYLE</div>
-<main class="wrap"><p class="muted">Establishing connection ...</p></main>
+<main class="wrap"><p class="muted loading">Establishing connection</p></main>
 
 <script>
 addEventListener("DOMContentLoaded", async () => {
@@ -25,10 +25,11 @@ addEventListener("DOMContentLoaded", async () => {
   const ROLES = ["citizen", "security", "admin", "xl"];
 
   main.innerHTML = `
+    <div class="banner"><span>&#9670; NODE CONTROL</span><span>${isXL ? "XL" : "ADMIN"} SESSION</span></div>
     <section class="panel">
       <h2>// NODE CONTROL: ACCOUNTS AND ROLES</h2>
       <p class="muted">${isXL ? "XL access: every role." : "Admin access: every role except XL."}</p>
-      <div style="overflow-x:auto"><table>
+      <div class="scroll-x"><table>
         <thead><tr><th>HANDLE</th>${ROLES.map((r) => `<th>${r.toUpperCase()}</th>`).join("")}</tr></thead>
         <tbody id="users"></tbody>
       </table></div>
@@ -53,7 +54,7 @@ addEventListener("DOMContentLoaded", async () => {
         ${ROLES.map((r) => {
           const held = get(p.id, r);
           const locked = r === "xl" && !isXL;
-          let cell = `<input type="checkbox" style="width:auto" data-uid="${p.id}" data-role="${r}" ${held ? "checked" : ""} ${locked ? "disabled" : ""}>`;
+          let cell = `<input type="checkbox" data-uid="${p.id}" data-role="${r}" ${held ? "checked" : ""} ${locked ? "disabled" : ""}>`;
           if (r === "security" && held) {
             cell += `<br><select data-uid="${p.id}" data-level>${[1, 2, 3].map((l) =>
               `<option value="${l}" ${held.level === l ? "selected" : ""}>${AT.SEC_LEVELS[l]}</option>`).join("")}</select>`;

@@ -3,7 +3,24 @@
 A lightweight in-world terminal for the cyberpunk larp. Static HTML, CSS and vanilla JS on
 GitHub Pages, with a free Supabase project for logins, roles and data.
 
-**The amber CRT style is a PLACEHOLDER** until the WA:MP4 CREW design deck is available.
+The look is **shell v2**: amber CRT, mobile first. It approximates the WA:MP4 CREW deck; values marked
+GUESS in `css/terminal.css` wait for the deck's screenshots or files.
+
+## Design shell
+
+- **Boot / jack-in** (`index.html`): typed BIOS lines, carrier handshake, block meter, then the login window.
+  ACCESS GRANTED, the screen collapses like a CRT switching off, and home powers on. Full boot once per
+  browser session, instant after that (or tap SKIP).
+- **Status bar** on every logged-in page: node, signal bars (cosmetic; NO CARRIER when offline), credits,
+  unread pings, clock. Later features set the numbers with `AT.status.set({ credits: 1200, unread: 3 })`.
+- **F-key dock** at the bottom: keycaps built from the `NAV` list in `js/app.js`. Add a page with one entry
+  (`href, key, label, path, show(me), skin, badge`); `badge: "unread"` puts the ping count on that key.
+  Keyboard F-keys work on kiosks and desktops; F10 opens SYS.
+- **SYS sheet** (F10): identity, roles, screen effects FULL / LOW / OFF, DISCONNECT.
+  Phones that ask for less motion start on LOW.
+- **Skins**: `skin: "security"` gives red chrome, a hazard stripe, a RESTRICTED watermark and a SECURE CHANNEL
+  banner; `skin: "control"` gives yellow chrome. Skins only swap `--accent`, so new ones are a few lines.
+- **Glitch**: a rare screen tear in FULL mode; `AT.GLITCH_RATE` stands in for the GM-set strength.
 
 ## What is in it
 
