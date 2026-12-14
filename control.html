@@ -22,7 +22,7 @@ addEventListener("DOMContentLoaded", async () => {
   const { sb, esc } = AT;
   const main = document.querySelector("main");
   const isXL = me.has("xl");
-  const ROLES = ["citizen", "security", "admin", "xl"];
+  const ROLES = ["citizen", "publisher", "security", "admin", "xl"];
 
   main.innerHTML = `
     <div class="banner"><span>&#9670; NODE CONTROL</span><span>${isXL ? "XL" : "ADMIN"} SESSION</span></div>

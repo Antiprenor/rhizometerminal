@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0600">
+<meta name="robots" content="noindex">
+<title>AetherTech // Messages</title>
+<link rel="preload" href="fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/terminal.css">
+<script src="vendor/supabase-2.120.0.js" defer></script>
+<script src="js/config.js" defer></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<main class="wrap"><p class="muted loading">Establishing connection</p></main>
+
+<script>
+addEventListener("DOMContentLoaded", async () => {
+  const me = await AT.guard("msg.html");
+  if (!me) return;
+  const { sb, esc, ago } = AT;
+  const main = document.querySelector("main");
+
+  // Handle <-> id for everyone on the node (a few hundred at most).
+  const { data: people } = await sb.from("profiles").select("id, handle, game_id");
+  const byId = Object.fromEntries((people || []).map((p) => [p.id, p]));
+  const byHandle = Object.fromEntries((people || []).map((p) => [p.handle, p]));
+  const name = (uid) => uid ? (byId[uid]?.handle || "unknown") : "NODE BROADCAST";
+
+  const want = new URLSearchParams(location.search).get("with");
+  if (want) openThread(want); else listThreads();
+
+  // ---------- Inbox: one line per conversation ----------
+  async function listThreads() {
+    main.innerHTML = `
+      <section class="panel">
+        <h2>// INBOX</h2>
+        <form id="new" class="compose" autocomplete="off">
+          <input id="to" placeholder="handle or game ID" aria-label="Open a channel to" required>
+          <button type="submit" class="small">OPEN</button>
+        </form>
+        <p id="newmsg" role="status"></p>
+        <ul class="plain threads" id="threads"><li class="muted loading">Reading inbox</li></ul>
+        <p class="notice-line">UNSECURED CHANNEL. Traffic on this node can be intercepted.</p>
+      </section>`;
+
+    document.getElementById("new").onsubmit = async (e) => {
+      e.preventDefault();
+      const who = document.getElementById("to").value.trim();
+      const p = byHandle[who.toLowerCase()] || (people || []).find((x) => x.game_id === who.toUpperCase());
+      const m = document.getElementById("newmsg");
+      if (!p) { m.className = "alert"; m.textContent = "UNKNOWN RECIPIENT: no handle or game ID matches."; return; }
+      if (p.id === me.uid) { m.className = "alert"; m.textContent = "LOOP DETECTED: you cannot message yourself."; return; }
+      location.href = "msg.html?with=" + encodeURIComponent(p.handle);
+    };
+
+    async function draw() {
+      const { data, error } = await sb.from("messages")
+        .select("id, sender_id, recipient_id, body, created_at, read_at")
+        .or(`sender_id.eq.${me.uid},recipient_id.eq.${me.uid}`)
+        .order("created_at", { ascending: false }).limit(500);
+      const ul = document.getElementById("threads");
+      if (error) { ul.innerHTML = `<li class="alert">${esc(AT.dbError(error))}</li>`; return; }
+      const threads = new Map();
+      for (const m of data) {
+        const other = m.sender_id === me.uid ? m.recipient_id : m.sender_id; // null = broadcast
+        const key = other || "node";
+        if (!threads.has(key)) threads.set(key, { other, last: m, unread: 0 });
+        if (m.recipient_id === me.uid && !m.read_at) threads.get(key).unread++;
+      }
+      ul.innerHTML = [...threads.values()].map((t) => `
+        <li><a href="msg.html?with=${encodeURIComponent(t.other ? name(t.other) : "node")}">
+          <span class="who ${t.unread ? "unread" : ""}">${esc(name(t.other))}${t.unread ? ` (${t.unread})` : ""}</span>
+          <span class="preview">${t.last.sender_id === me.uid ? "&gt; " : ""}${esc(t.last.body)}</span></a>
+          <span class="when">${ago(t.last.created_at)}</span></li>`).join("")
+        || '<li class="muted">No transmissions yet.</li>';
+    }
+    draw();
+    AT.on("message", draw);
+  }
+
+  // ---------- One conversation ----------
+  async function openThread(key) {
+    const node = key === "node";
+    const other = node ? null : byHandle[key.toLowerCase()];
+    if (!node && !other) {
+      main.innerHTML = `<section class="panel"><h2>// MSG</h2><p class="alert">UNKNOWN RECIPIENT</p><p><a class="btn" href="msg.html">INBOX</a></p></section>`;
+      return;
+    }
+    document.body.dataset.thread = node ? "node" : other.id;
+    main.innerHTML = `
+      <section class="panel">
+        <h2>// CHANNEL: ${esc(node ? "NODE BROADCAST" : other.handle.toUpperCase())}</h2>
+        <p class="actions"><a class="btn" href="msg.html">INBOX</a>
+          ${node ? "" : `<span class="muted">${esc(other.game_id)}</span>`}</p>
+        <div class="chat" id="chat" aria-live="polite"></div>
+        ${node ? '<p class="notice-line">One-way channel. Replies are not accepted.</p>' : `
+        <form id="say" class="compose" autocomplete="off">
+          <textarea id="body" rows="2" maxlength="2000" required aria-label="Message"></textarea>
+          <button type="submit">SEND</button>
+        </form>
+        <p id="saymsg" role="status"></p>
+        <p class="notice-line">UNSECURED CHANNEL. Traffic on this node can be intercepted.</p>`}
+      </section>`;
+    const chat = document.getElementById("chat");
+
+    function line(m, fresh) {
+      const cls = m.sender_id === null ? "sys" : m.sender_id === me.uid ? "out" : "in";
+      const div = document.createElement("div");
+      div.className = `line ${cls}${fresh ? " new" : ""}`;
+      div.innerHTML = `<span class="meta">${esc(cls === "out" ? "YOU" : name(m.sender_id))} // ${new Date(m.created_at).toLocaleString()}</span>${esc(m.body)}`;
+      chat.append(div);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    let q = sb.from("messages").select("id, sender_id, recipient_id, body, created_at")
+      .order("created_at", { ascending: true }).limit(300);
+    q = node
+      ? q.is("sender_id", null).eq("recipient_id", me.uid)
+      : q.or(`and(sender_id.eq.${me.uid},recipient_id.eq.${other.id}),and(sender_id.eq.${other.id},recipient_id.eq.${me.uid})`);
+    const { data, error } = await q;
+    if (error) { chat.innerHTML = `<p class="alert">${esc(AT.dbError(error))}</p>`; return; }
+    data.forEach((m) => line(m));
+    if (!data.length) chat.innerHTML = '<p class="muted">Channel open. No traffic yet.</p>';
+
+    const markRead = async () => { await sb.rpc("mark_read", { p_with: node ? null : other.id }); AT.refresh(); };
+    markRead();
+
+    AT.on("message", (m) => {
+      if ((m.sender_id || null) !== (node ? null : other.id)) return;
+      if (!chat.querySelector(".line")) chat.innerHTML = "";
+      line(m, true);
+      markRead();
+    });
+
+    if (!node) {
+      const form = document.getElementById("say");
+      const body = document.getElementById("body");
+      body.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const text = body.value.trim();
+        if (!text) return;
+        const btn = form.querySelector("button");
+        btn.disabled = true;
+        const { data: sent, error } = await sb.from("messages")
+          .insert({ sender_id: me.uid, recipient_id: other.id, body: text })
+          .select("id, sender_id, recipient_id, body, created_at").single();
+        btn.disabled = false;
+        const m = document.getElementById("saymsg");
+        if (error) { m.className = "alert"; m.textContent = AT.dbError(error); return; }
+        m.textContent = "";
+        if (!chat.querySelector(".line")) chat.innerHTML = "";
+        line(sent, true);
+        body.value = "";
+        body.focus();
+      };
+      body.focus();
+    }
+  }
+});
+</script>
+</body>
+</html>

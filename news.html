@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0600">
+<meta name="robots" content="noindex">
+<title>AetherTech // News</title>
+<link rel="preload" href="fonts/vt323-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/terminal.css">
+<script src="vendor/supabase-2.120.0.js" defer></script>
+<script src="js/config.js" defer></script>
+<script src="js/app.js" defer></script>
+</head>
+<body>
+<main class="wrap"><p class="muted loading">Establishing connection</p></main>
+
+<script>
+addEventListener("DOMContentLoaded", async () => {
+  const me = await AT.guard("news.html");
+  if (!me) return;
+  const { sb, esc } = AT;
+  const main = document.querySelector("main");
+  const canPublish = me.has("publisher") || me.has("xl");
+  const params = new URLSearchParams(location.search);
+
+  if (params.has("edit") && canPublish) editor(params.get("edit"));
+  else if (params.has("id")) article(params.get("id"));
+  else archive();
+
+  async function archive() {
+    const { data, error } = await sb.from("news")
+      .select("id, headline, teaser, published, created_at, profiles(handle)")
+      .order("created_at", { ascending: false }).limit(100);
+    main.innerHTML = `
+      <section class="panel">
+        <h2>// NEWSFEED</h2>
+        ${canPublish ? '<p><a class="btn" href="news.html?edit=new">NEW ITEM</a></p>' : ""}
+        <ul class="plain" id="list"></ul>
+      </section>`;
+    const ul = document.getElementById("list");
+    if (error) { ul.innerHTML = `<li class="alert">${esc(AT.dbError(error))}</li>`; return; }
+    ul.innerHTML = data.map((n) => `
+      <li><a href="news.html?id=${n.id}" style="text-decoration:none">
+        <span class="muted" style="font-size:.85rem">${new Date(n.created_at).toLocaleString()}</span>
+        ${n.published ? "" : '<span class="draft">DRAFT</span>'}<br>
+        <span class="warn">${esc(n.headline)}</span><br>
+        <span class="muted">${esc(n.teaser)}</span></a></li>`).join("") || '<li class="muted">No news on the wire.</li>';
+  }
+
+  async function article(id) {
+    const { data: n, error } = await sb.from("news")
+      .select("*, profiles(handle)").eq("id", id).maybeSingle();
+    if (error || !n) {
+      main.innerHTML = `<section class="panel"><h2>// NEWS</h2><p class="alert">ARTICLE NOT FOUND</p><p><a class="btn" href="news.html">ALL NEWS</a></p></section>`;
+      return;
+    }
+    main.innerHTML = `
+      <article class="panel article">
+        <h2>// NEWS ${n.published ? "" : "// DRAFT"}</h2>
+        <h1>${esc(n.headline)}</h1>
+        <p class="byline">${new Date(n.created_at).toLocaleString()} // ${esc(n.profiles?.handle || "NEWSDESK")}</p>
+        ${n.teaser ? `<p>${esc(n.teaser)}</p>` : ""}
+        <div class="body">${esc(n.body)}</div>
+        <p class="actions" style="margin-top:1rem"><a class="btn" href="news.html">ALL NEWS</a>
+          ${canPublish ? `<a class="btn" href="news.html?edit=${n.id}">EDIT</a>` : ""}</p>
+      </article>`;
+  }
+
+  async function editor(id) {
+    const isNew = id === "new";
+    let n = { headline: "", teaser: "", body: "", published: true };
+    if (!isNew) {
+      const { data } = await sb.from("news").select("*").eq("id", id).maybeSingle();
+      if (data) n = data;
+    }
+    main.innerHTML = `
+      <section class="panel">
+        <h2>// PUBLISHER: ${isNew ? "NEW ITEM" : "EDIT ITEM"}</h2>
+        <form id="f">
+          <label for="hl">HEADLINE</label>
+          <input id="hl" maxlength="120" required value="${esc(n.headline)}">
+          <label for="tz">TEASER (shown in the rotator)</label>
+          <input id="tz" maxlength="280" value="${esc(n.teaser)}">
+          <label for="bd">FULL ARTICLE</label>
+          <textarea id="bd" rows="10" maxlength="20000">${esc(n.body)}</textarea>
+          <p><label style="display:inline"><input type="checkbox" id="pub" ${n.published ? "checked" : ""}> PUBLISH ON THE WIRE</label></p>
+          <p class="actions"><button type="submit">SAVE</button>
+            <a class="btn" href="${isNew ? "news.html" : "news.html?id=" + id}">CANCEL</a>
+            ${isNew ? "" : '<button type="button" class="danger small" id="del">PURGE</button>'}</p>
+          <p id="msg" role="status"></p>
+        </form>
+      </section>`;
+    const msg = document.getElementById("msg");
+    document.getElementById("f").onsubmit = async (e) => {
+      e.preventDefault();
+      const row = {
+        headline: document.getElementById("hl").value.trim(),
+        teaser: document.getElementById("tz").value.trim(),
+        body: document.getElementById("bd").value,
+        published: document.getElementById("pub").checked,
+      };
+      const res = isNew
+        ? await sb.from("news").insert(row).select("id").single()
+        : await sb.from("news").update(row).eq("id", id).select("id").single();
+      if (res.error) { msg.className = "alert"; msg.textContent = AT.dbError(res.error); return; }
+      location.href = "news.html?id=" + res.data.id;
+    };
+    const del = document.getElementById("del");
+    if (del) {
+      let armed = false;
+      del.onclick = async () => {
+        if (!armed) { armed = true; del.textContent = "CONFIRM PURGE"; return; }
+        const { error } = await sb.from("news").delete().eq("id", id);
+        if (error) { msg.className = "alert"; msg.textContent = AT.dbError(error); return; }
+        location.href = "news.html";
+      };
+    }
+  }
+});
+</script>
+</body>
+</html>

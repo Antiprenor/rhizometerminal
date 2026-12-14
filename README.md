@@ -33,6 +33,37 @@ GUESS in `css/terminal.css` wait for the deck's screenshots or files.
 | `security.html` | Security, XL | Case files filtered by clearance, lookup by handle or game ID, new entries. Others get ACCESS DENIED, plus a test line proving the database returns 0 records |
 | `control.html` | XL, Admin | Role table: tick roles on and off, set Security level. Admin cannot touch XL. Shows each player's email and whether it is confirmed, with a CSV export |
 
+## V1 features: news, messages, credits, XL panel
+
+Run `supabase/03_v1_features.sql` once in the SQL editor (after `01_schema.sql`), then optionally
+`supabase/04_v1_seed.sql` for test content. Both are safe to run again.
+
+| Page | Key | Who | What it does |
+| --- | --- | --- | --- |
+| `home.html` | F1 | Logged in | Now opens with the **news rotator** (newest 6 published items, 8 s each, tap a dot to jump). Directory rows get MSG and PAY links |
+| `msg.html` | F2 | Logged in | **Inbox**: one line per conversation with unread counts, open a channel by handle or game ID, threaded chat. Broadcasts from XL arrive as NODE BROADCAST |
+| `wallet.html` | F3 | Logged in | **Credits**: balance, two-step transfer by handle or game ID, ledger of every movement |
+| `news.html` | F4 | Logged in | News archive and full articles. **Publisher** and XL also get NEW ITEM, EDIT, drafts and PURGE |
+| `xl.html` | F7 | XL only | **Broadcast** to everyone or one role, **mint / take** credits per account, global ledger, and **intercept** (every private message, with WIPE) |
+| `control.html` | F6 | XL, Admin | Role table now has a PUBLISHER column |
+
+**Live pings.** While any page is open, a new message or incoming credits pop a toast under the status bar,
+and the status bar's CR and PING counts update at once (Supabase Realtime). The page also re-checks when a
+phone comes back from the lock screen. A short blip can be turned on under SYS (F10); it is off by default.
+
+**How credits stay honest.** Players cannot write to `wallets` or `ledger` at all. `send_credits()` locks both
+wallets, checks the balance and moves the amount in one step; `adjust_credits()` does the same for XL only.
+
+**Guesses to confirm (V1):**
+
+- Currency shown as **CR** (`AT.CURRENCY` in `js/app.js`); every account starts with **500**
+  (`update private.settings set value = '1000' where key = 'starting_credits';`).
+- Only **XL** reads other players' messages; Admin does not.
+- Only **XL** mints and takes credits; Admin can see balances.
+- Broadcasts land in each inbox as a NODE BROADCAST thread that cannot be replied to.
+- Publishers can keep drafts that only Publishers and XL see.
+- Test publisher: `kestrel`.
+
 ## Accounts and email
 
 - Players register with a **real email**, which they must confirm before they can jack in.
@@ -71,7 +102,7 @@ everyone else sees none.
 - Anyone logged in posts on the notice board; the author, XL and Admin can remove posts.
 - Players can edit only their public note; handle and game ID are staff-only.
 - Admin sees players' emails, the same as XL.
-- Roles in this first cut: XL, Admin, Citizen, Security. Visitor, Breacher, Medical and Publisher come later.
+- Roles so far: XL, Admin, Citizen, Security, Publisher. Visitor, Breacher and Medical come later.
 
 ## Setup
 
