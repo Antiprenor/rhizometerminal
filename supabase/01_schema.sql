@@ -221,6 +221,13 @@ alter table public.notices    enable row level security;
 -- Nobody logged out sees anything.
 revoke all on public.profiles, public.user_roles, public.case_files, public.notices from anon;
 
+-- Newer Supabase projects no longer grant table access to logged-in users automatically,
+-- so grant exactly what the site needs. Row level security below still filters every row.
+grant select                         on public.profiles   to authenticated;
+grant select, insert, update, delete on public.user_roles to authenticated;
+grant select, insert, delete         on public.case_files to authenticated;
+grant select, insert, delete         on public.notices    to authenticated;
+
 -- profiles: everyone logged in can see the directory.
 drop policy if exists "profiles: read" on public.profiles;
 create policy "profiles: read" on public.profiles
