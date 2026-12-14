@@ -57,7 +57,7 @@ addEventListener("DOMContentLoaded", async () => {
 
     async function draw() {
       const { data, error } = await sb.from("messages")
-        .select("id, sender_id, recipient_id, body, created_at, read_at")
+        .select("id, sender_id, recipient_id, body, created_at, read_at, kind")
         .or(`sender_id.eq.${me.uid},recipient_id.eq.${me.uid}`)
         .order("created_at", { ascending: false }).limit(500);
       const ul = document.getElementById("threads");
@@ -72,7 +72,7 @@ addEventListener("DOMContentLoaded", async () => {
       ul.innerHTML = [...threads.values()].map((t) => `
         <li><a href="msg.html?with=${encodeURIComponent(t.other ? name(t.other) : "node")}">
           <span class="who ${t.unread ? "unread" : ""}">${esc(name(t.other))}${t.unread ? ` (${t.unread})` : ""}</span>
-          <span class="preview">${t.last.sender_id === me.uid ? "&gt; " : ""}${esc(t.last.body)}</span></a>
+          <span class="preview ${t.last.kind && t.last.kind !== "text" ? "warn" : ""}">${t.last.sender_id === me.uid ? "&gt; " : ""}${esc(t.last.body)}</span></a>
           <span class="when">${ago(t.last.created_at)}</span></li>`).join("")
         || '<li class="muted">No transmissions yet.</li>';
     }
@@ -100,28 +100,127 @@ addEventListener("DOMContentLoaded", async () => {
           <textarea id="body" rows="2" maxlength="2000" required aria-label="Message"></textarea>
           <button type="submit">SEND</button>
         </form>
+        <details class="crbox" id="crbox">
+          <summary>${AT.CURRENCY} // REQUEST OR SEND CREDITS</summary>
+          <form id="crform" autocomplete="off">
+            <div class="row2">
+              <div><label for="cramt">AMOUNT</label><input id="cramt" type="number" inputmode="numeric" min="1" step="1" required></div>
+              <div><label for="crmemo">FOR</label><input id="crmemo" maxlength="140" placeholder="optional"></div>
+            </div>
+            <p class="actions"><button type="button" id="crreq">REQUEST</button>
+              <button type="button" id="crsend">SEND ${AT.CURRENCY}</button>
+              <button type="button" id="crcancel" class="small hidden">CANCEL</button></p>
+          </form>
+        </details>
         <p id="saymsg" role="status"></p>
         <p class="notice-line">UNSECURED CHANNEL. Traffic on this node can be intercepted.</p>`}
       </section>`;
     const chat = document.getElementById("chat");
+    const CUR = AT.CURRENCY;
+    const status = {}; // credit request id -> pending / paid / declined / cancelled
 
+    // Credit messages (kind request / payment / declined / cancelled) come from the database
+    // functions in 05_credit_requests.sql and render as cards instead of text.
     function line(m, fresh) {
-      const cls = m.sender_id === null ? "sys" : m.sender_id === me.uid ? "out" : "in";
+      const mine = m.sender_id === me.uid;
+      const cls = m.sender_id === null ? "sys" : mine ? "out" : "in";
       const div = document.createElement("div");
-      div.className = `line ${cls}${fresh ? " new" : ""}`;
-      div.innerHTML = `<span class="meta">${esc(cls === "out" ? "YOU" : name(m.sender_id))} // ${new Date(m.created_at).toLocaleString()}</span>${esc(m.body)}`;
+      const kind = m.kind || "text";
+      div.className = `line ${cls}${kind !== "text" ? " cr cr-" + kind : ""}${fresh ? " new" : ""}`;
+      const meta = `<span class="meta">${esc(cls === "out" ? "YOU" : name(m.sender_id))} // ${new Date(m.created_at).toLocaleString()}</span>`;
+      const memo = m.body.includes(": ") ? m.body.slice(m.body.indexOf(": ") + 2) : "";
+      if (kind === "request") {
+        div.dataset.req = m.request_id;
+        div.innerHTML = `${meta}<span class="crlabel">${mine ? "YOU REQUESTED" : "REQUEST"}</span>
+          <span class="cramt">${AT.cr(m.amount)} ${CUR}</span>${memo ? `<span class="crmemo">${esc(memo)}</span>` : ""}
+          <span class="cractions"></span>`;
+        drawRequest(div, mine);
+      } else if (kind === "payment") {
+        div.innerHTML = `${meta}<span class="crlabel">${mine ? "YOU SENT" : "RECEIVED"}</span>
+          <span class="cramt">${mine ? "-" : "+"}${AT.cr(m.amount)} ${CUR}</span>${memo ? `<span class="crmemo">${esc(memo)}</span>` : ""}`;
+      } else if (kind === "declined" || kind === "cancelled") {
+        div.innerHTML = `${meta}<span class="crlabel">${kind === "declined" ? (mine ? "YOU DECLINED" : "REQUEST DECLINED") : (mine ? "YOU CANCELLED" : "REQUEST CANCELLED")}</span>
+          <span class="muted">${AT.cr(m.amount)} ${CUR}${memo ? " // " + esc(memo) : ""}</span>`;
+      } else {
+        div.innerHTML = meta + esc(m.body);
+      }
       chat.append(div);
       chat.scrollTop = chat.scrollHeight;
     }
 
-    let q = sb.from("messages").select("id, sender_id, recipient_id, body, created_at")
+    // Status stamp and buttons on a request card. Payer: PAY / DECLINE. Asker: CANCEL.
+    function drawRequest(div, mine) {
+      const id = div.dataset.req;
+      const st = status[id] || "pending";
+      div.dataset.status = st;
+      const box = div.querySelector(".cractions");
+      if (st !== "pending") { box.innerHTML = `<span class="stamp stamp-${st}">${st.toUpperCase()}</span>`; return; }
+      box.innerHTML = mine
+        ? `<span class="stamp">AWAITING PAYMENT</span> <button type="button" class="small" data-act="cancel">CANCEL</button>`
+        : `<button type="button" data-act="pay">PAY</button> <button type="button" class="small danger" data-act="decline">DECLINE</button>`;
+      box.querySelectorAll("[data-act]").forEach((b) => b.onclick = async () => {
+        if (b.dataset.act === "pay" && !b.dataset.armed) {
+          b.dataset.armed = "1";
+          b.textContent = `CONFIRM ${div.querySelector(".cramt").textContent}`;
+          return;
+        }
+        box.querySelectorAll("button").forEach((x) => x.disabled = true);
+        const { error } = b.dataset.act === "pay"
+          ? await sb.rpc("pay_request", { p_id: Number(id) })
+          : await sb.rpc("close_request", { p_id: Number(id) });
+        if (error) {
+          say(AT.dbError(error), "alert");
+          await loadStatus([id]);
+          drawRequest(div, mine);
+          return;
+        }
+        say("", "");
+        // The database added a payment / declined / cancelled line; show it now.
+        await appendNew();
+        AT.refresh();
+      });
+    }
+
+    async function loadStatus(ids) {
+      if (!ids.length) return;
+      const { data } = await sb.from("credit_requests").select("id, status").in("id", ids.map(Number));
+      (data || []).forEach((r) => { status[r.id] = r.status; });
+    }
+    function redrawRequest(id) {
+      chat.querySelectorAll(`[data-req="${id}"]`).forEach((d) => drawRequest(d, d.classList.contains("out")));
+    }
+    function say(text, cls) {
+      const el = document.getElementById("saymsg");
+      if (el) { el.className = cls; el.textContent = text; }
+    }
+
+    let lastId = 0;
+    async function appendNew() {
+      if (node) return;
+      const { data } = await sb.from("messages").select("id, sender_id, recipient_id, body, created_at, kind, amount, request_id")
+        .or(`and(sender_id.eq.${me.uid},recipient_id.eq.${other.id}),and(sender_id.eq.${other.id},recipient_id.eq.${me.uid})`)
+        .gt("id", lastId).order("id", { ascending: true });
+      for (const m of data || []) await take(m, true);
+    }
+    // Adds one message to the thread once, and updates the request it closes.
+    async function take(m, fresh) {
+      if (m.id <= lastId) return;
+      lastId = m.id;
+      if (!chat.querySelector(".line")) chat.innerHTML = "";
+      if (m.request_id && m.kind !== "request") { status[m.request_id] = m.kind === "payment" ? "paid" : m.kind; redrawRequest(m.request_id); }
+      if (m.kind === "request" && !(m.request_id in status)) status[m.request_id] = "pending";
+      line(m, fresh);
+    }
+
+    let q = sb.from("messages").select("id, sender_id, recipient_id, body, created_at, kind, amount, request_id")
       .order("created_at", { ascending: true }).limit(300);
     q = node
       ? q.is("sender_id", null).eq("recipient_id", me.uid)
       : q.or(`and(sender_id.eq.${me.uid},recipient_id.eq.${other.id}),and(sender_id.eq.${other.id},recipient_id.eq.${me.uid})`);
     const { data, error } = await q;
     if (error) { chat.innerHTML = `<p class="alert">${esc(AT.dbError(error))}</p>`; return; }
-    data.forEach((m) => line(m));
+    await loadStatus(data.filter((m) => m.kind === "request").map((m) => m.request_id));
+    data.forEach((m) => { lastId = Math.max(lastId, m.id); line(m); });
     if (!data.length) chat.innerHTML = '<p class="muted">Channel open. No traffic yet.</p>';
 
     const markRead = async () => { await sb.rpc("mark_read", { p_with: node ? null : other.id }); AT.refresh(); };
@@ -129,8 +228,8 @@ addEventListener("DOMContentLoaded", async () => {
 
     AT.on("message", (m) => {
       if ((m.sender_id || null) !== (node ? null : other.id)) return;
-      if (!chat.querySelector(".line")) chat.innerHTML = "";
-      line(m, true);
+      if (node) { if (!chat.querySelector(".line")) chat.innerHTML = ""; line(m, true); }
+      else take(m, true);
       markRead();
     });
 
@@ -146,17 +245,60 @@ addEventListener("DOMContentLoaded", async () => {
         btn.disabled = true;
         const { data: sent, error } = await sb.from("messages")
           .insert({ sender_id: me.uid, recipient_id: other.id, body: text })
-          .select("id, sender_id, recipient_id, body, created_at").single();
+          .select("id, sender_id, recipient_id, body, created_at, kind, amount, request_id").single();
         btn.disabled = false;
-        const m = document.getElementById("saymsg");
-        if (error) { m.className = "alert"; m.textContent = AT.dbError(error); return; }
-        m.textContent = "";
-        if (!chat.querySelector(".line")) chat.innerHTML = "";
-        line(sent, true);
+        if (error) { say(AT.dbError(error), "alert"); return; }
+        say("", "");
+        await appendNew(); // picks up anything that arrived in between, then this message
+        take(sent, true);
         body.value = "";
         body.focus();
       };
       body.focus();
+
+      // Credits inside the chat: REQUEST asks the other side; SEND pays without being asked (press twice).
+      const amt = document.getElementById("cramt");
+      const memo = document.getElementById("crmemo");
+      const reqBtn = document.getElementById("crreq");
+      const sendBtn = document.getElementById("crsend");
+      const cancelBtn = document.getElementById("crcancel");
+      let armed = false;
+      const disarm = () => { armed = false; sendBtn.textContent = `SEND ${CUR}`; cancelBtn.classList.add("hidden"); };
+      cancelBtn.onclick = disarm;
+      amt.addEventListener("input", disarm);
+      const amount = () => {
+        const n = Math.floor(Number(amt.value));
+        if (!(n > 0)) { say("INVALID AMOUNT.", "alert"); return 0; }
+        return n;
+      };
+      const done = async (error, okText) => {
+        reqBtn.disabled = sendBtn.disabled = false;
+        disarm();
+        if (error) { say(AT.dbError(error), "alert"); return; }
+        say(okText, "ok");
+        amt.value = memo.value = "";
+        document.getElementById("crbox").open = false;
+        await appendNew();
+        AT.refresh();
+      };
+      reqBtn.onclick = async () => {
+        const n = amount(); if (!n) return;
+        reqBtn.disabled = sendBtn.disabled = true;
+        const { error } = await sb.rpc("request_credits", { p_from: other.handle, p_amount: n, p_memo: memo.value.trim() });
+        done(error, `REQUEST SENT: ${AT.cr(n)} ${CUR} from ${other.handle}.`);
+      };
+      sendBtn.onclick = async () => {
+        const n = amount(); if (!n) return;
+        if (!armed) {
+          armed = true;
+          sendBtn.textContent = `CONFIRM ${AT.cr(n)} ${CUR} TO ${other.handle.toUpperCase()}`;
+          cancelBtn.classList.remove("hidden");
+          return;
+        }
+        reqBtn.disabled = sendBtn.disabled = true;
+        const { error } = await sb.rpc("send_credits", { p_to: other.handle, p_amount: n, p_memo: memo.value.trim() });
+        done(error, `TRANSFER COMPLETE: ${AT.cr(n)} ${CUR} to ${other.handle}.`);
+      };
     }
   }
 });

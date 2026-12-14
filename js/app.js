@@ -312,13 +312,17 @@
           refresh();
           emit("message", m);
           if (!(location.pathname.endsWith("msg.html") && document.body.dataset.thread === String(m.sender_id || "node"))) {
-            toast(`PING // ${from}`, m.body, "msg.html?with=" + encodeURIComponent(m.sender_id ? from : "node"));
+            const kind = m.kind || "text";
+            const title = { request: "CR REQUEST", payment: `+${cr(m.amount)} ${CURRENCY}`, declined: "DECLINED", cancelled: "CANCELLED" }[kind] || "PING";
+            toast(`${title} // ${from}`, m.body, "msg.html?with=" + encodeURIComponent(m.sender_id ? from : "node"),
+              kind === "payment" ? "ok" : kind === "declined" ? "alert" : "");
           }
         })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "ledger", filter: "to_id=eq." + uid },
         async ({ new: l }) => {
           refresh();
           emit("ledger", l);
+          if (l.kind === "transfer") return; // player payments arrive as a chat message with its own ping
           const from = l.from_id ? await handleOf(l.from_id) : "NODE";
           toast(`+${cr(l.amount)} // ${from}`, l.memo || "Credits received.", "wallet.html", "ok");
         })
@@ -391,6 +395,8 @@
       AT_BAD_AMOUNT: "INVALID AMOUNT.",
       AT_INSUFFICIENT: "INSUFFICIENT " + CURRENCY + ".",
       AT_ACCESS_DENIED: "ACCESS DENIED.",
+      AT_REQUEST_CLOSED: "REQUEST ALREADY CLOSED.",
+      AT_TOO_MANY_REQUESTS: "TOO MANY OPEN REQUESTS to this person.",
     };
     const k = Object.keys(known).find((x) => m.includes(x));
     if (k) return known[k];

@@ -618,3 +618,24 @@ body:not(.fx-full) .rotator .story.swap { animation: none; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 0.6rem; }
 @media (max-width: 420px) { .row2 { grid-template-columns: 1fr; } }
 .actions { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
+
+/* Credits inside a chat: request and payment cards. */
+.chat .line.cr { min-width: 60%; white-space: normal; }
+.chat .cr .crlabel { display: block; font-size: 0.8rem; letter-spacing: 0.14em; }
+.chat .cr .cramt { display: block; font-size: 1.8rem; line-height: 1.05; }
+.chat .cr .crmemo { display: block; color: var(--amber-dim); }
+.chat .cr .cractions { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; margin-top: 0.35rem; }
+.chat .cr-request { border: 1px dashed var(--yellow); border-left-width: 3px; }
+.chat .cr-request .crlabel, .chat .cr-request .cramt { color: var(--yellow); }
+.chat .cr-request[data-status="declined"], .chat .cr-request[data-status="cancelled"] { opacity: 0.55; }
+.chat .cr-request[data-status="declined"] .cramt, .chat .cr-request[data-status="cancelled"] .cramt { text-decoration: line-through; }
+.chat .cr-payment { border-color: var(--green); }
+.chat .cr-payment .crlabel, .chat .cr-payment .cramt { color: var(--green); }
+.chat .cr-declined, .chat .cr-cancelled { border-style: dashed; color: var(--amber-dim); }
+.chat .cr-declined .crlabel { color: var(--red); }
+.stamp { font-size: 0.8rem; letter-spacing: 0.12em; border: 1px solid currentColor; padding: 0 0.35rem; color: var(--amber-dim); }
+.stamp-paid { color: var(--green); }
+.stamp-declined { color: var(--red); }
+.crbox { margin-top: 0.5rem; border: 1px solid var(--amber-faint); padding: 0.2rem 0.6rem; }
+.crbox summary { cursor: pointer; color: var(--amber-dim); letter-spacing: 0.08em; font-size: 0.95rem; }
+.crbox[open] summary { color: var(--accent); }
