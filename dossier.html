@@ -11,6 +11,7 @@
 <script src="vendor/supabase-2.120.0.js" defer></script>
 <script src="js/config.js" defer></script>
 <script src="js/app.js" defer></script>
+<script src="js/portrait.js" defer></script>
 </head>
 <body>
 <main class="wrap"><p class="muted loading">Establishing connection</p></main>
@@ -21,9 +22,14 @@
 
   <section class="panel">
     <h2>// SUBJECT</h2>
-    <h1 id="h"></h1>
-    <p class="kv"><span>GAME ID</span><span class="dots"></span><span id="gid"></span></p>
-    <p class="kv"><span>PUBLIC NOTE</span><span class="dots"></span><span id="bio" class="muted"></span></p>
+    <div class="idcard-body">
+      <div class="idcard-photo" id="photo"></div>
+      <div class="idcard-text">
+        <h1 id="h"></h1>
+        <p class="kv"><span>GAME ID</span><span class="dots"></span><span id="gid"></span></p>
+        <p class="kv"><span>NOTE</span><span class="dots"></span><span id="bio" class="muted"></span></p>
+      </div>
+    </div>
     <p><a class="btn" id="pub">PUBLIC ID</a> <a class="btn" id="msg">MSG</a></p>
   </section>
 
@@ -79,7 +85,7 @@ addEventListener("DOMContentLoaded", async () => {
   const want = (new URLSearchParams(location.search).get("u") || "").trim();
   const key = want.replace(/[^A-Za-z0-9_-]/g, "");
   const { data: p } = key
-    ? await sb.from("profiles").select("id, handle, game_id, bio")
+    ? await sb.from("profiles").select("id, handle, game_id, bio, portrait_v")
         .or(`handle.eq.${key.toLowerCase()},game_id.eq.${key.toUpperCase()}`).maybeSingle()
     : { data: null };
   if (!p) {
@@ -94,6 +100,7 @@ addEventListener("DOMContentLoaded", async () => {
 
   main.replaceChildren(document.getElementById("tpl").content.cloneNode(true));
   document.getElementById("h").textContent = p.handle.toUpperCase();
+  document.getElementById("photo").innerHTML = AT.portrait.img(p);
   document.getElementById("gid").textContent = p.game_id;
   document.getElementById("bio").textContent = p.bio || "none";
   document.getElementById("pub").href = "profile.html?u=" + encodeURIComponent(p.handle);

@@ -642,14 +642,34 @@ body:not(.fx-full) .rotator .story.swap { animation: none; }
 
 /* ---------- 10. Citizen ID and Security files ---------- */
 .idcard-body { display: flex; gap: 0.9rem; align-items: center; }
-.idcard-chip {
-  flex: none; width: 4.2rem; height: 5rem;
+.idcard-photo { flex: none; width: 6.4rem; }
+.portrait {
+  display: block; width: 100%; height: auto; aspect-ratio: 4 / 5;
+  border: 1px solid var(--amber);
+  box-shadow: 0 0 14px rgba(var(--amber-rgb), 0.25);
+  image-rendering: auto;
+  background: var(--bg);
+}
+.portrait-none {
   display: grid; place-items: center;
   font-size: 2rem; letter-spacing: 0.05em;
-  border: 1px solid var(--amber);
   background: repeating-linear-gradient(0deg, var(--amber-ghost) 0 2px, transparent 2px 5px);
   box-shadow: inset 0 0 14px rgba(var(--amber-rgb), 0.2);
 }
+/* Security files show portraits in the red skin. */
+body.skin-security img.portrait { filter: hue-rotate(-38deg) saturate(1.3); border-color: transparent; box-shadow: none; }
+body.skin-security .idcard-photo { outline: 1px solid var(--red); box-shadow: 0 0 14px rgba(255, 74, 61, 0.3); }
+@media (max-width: 480px) { .wanted-code { font-size: 1.8rem; } }
+
+/* Portrait upload sheet */
+.portrait-sheet .pe-frame { position: relative; width: min(15rem, 70vw); margin: 0.4rem auto; aspect-ratio: 4 / 5;
+  border: 1px solid var(--amber); box-shadow: 0 0 16px rgba(var(--amber-rgb), 0.3); background: var(--bg); }
+.portrait-sheet canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.portrait-sheet canvas:active { cursor: grabbing; }
+.portrait-sheet .pe-empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; margin: 0; }
+.portrait-sheet .pe-row { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center; }
+.portrait-sheet .pe-pick { position: relative; }
+input[type="range"] { padding: 0; border: 0; background: transparent; box-shadow: none; accent-color: var(--amber); height: 1.6rem; }
 .idcard-text { flex: 1; min-width: 0; }
 .idcard-text h1 { margin: 0 0 0.2rem; overflow-wrap: anywhere; }
 .idcard-note { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 0; }
@@ -680,3 +700,4 @@ body.fx-low .wanted-status.w4 .wanted-code, body.fx-off .wanted-status.w4 .wante
 .tag.wanted.w4 { background: var(--red); color: var(--bg); text-shadow: none; }
 .note-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .wanted-status > div:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.portrait-sheet { max-height: calc(100dvh - var(--dock-h) - var(--bar-h) - var(--safe-b) - 1rem); overflow-y: auto; }
